@@ -1,12 +1,12 @@
 /**
- * The site's navigation bar: a solid dark bar at the top of both pages, which
- * stays in view as the landing page scrolls (Bootstrap's `sticky-top`).
+ * The site's navigation bar: a solid dark bar at the top of the landing,
+ * explore and privacy pages, which stays in view as a page scrolls (Bootstrap's `sticky-top`).
  *
  * It holds the site name and five buttons. "Home", "History", "Princeton
  * Delegation" and "Timeline" lead to the landing page's hero (#home) and its
  * three parts (#history, #princeton, #timeline); the landing page scrolls to
  * the part named after the # (see LandingPage.jsx), whether the visitor is on
- * it already or comes from the explore page. "Explore the archive" opens the
+ * it already or comes from another page. "Explore the archive" opens the
  * explore page, where it is shown as the current page. On a phone the buttons
  * fold into a menu behind a button at the right of the bar.
  *

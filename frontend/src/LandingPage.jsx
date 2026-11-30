@@ -20,7 +20,7 @@
  * Proper names (the cemetery's Spanish name, people's names) are the same in
  * both languages and stay in this file.
  *
- * Only this page is translated for now: the other pages stay in English until
+ * Only this page and the privacy page are translated for now: the others stay in English until
  * their features are complete (team decision, 2026-11-15), so the links to
  * the explore page do not pass the language on.
  */

@@ -12,7 +12,7 @@
  * so that it can be tested on its own. `useLanguage.js` reads the language
  * from the current URL inside a component.
  *
- * Only the landing page is translated for now; the other pages stay in
+ * Only the landing and privacy pages are translated for now; the others stay in
  * English until their features are complete (team decision, 2026-11-15).
  * Hebrew is still to come. Adding it means one more entry in LANGUAGES, a
  * he.json file in locales/, and Bootstrap's right-to-left stylesheet.
