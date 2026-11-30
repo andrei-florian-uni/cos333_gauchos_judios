@@ -1,7 +1,7 @@
 /**
  * Root application router for the Gauchos Judíos frontend.
  * Connects the public landing page (/), the cemetery explorer route (/explore),
- * and direct record links (/record/:ref), and keeps the interface language in
+ * direct record links (/record/:ref) and the signed-out page (/logout), and keeps the interface language in
  * step with the URL's ?lang= parameter (see language.js) and a signed-in
  * visitor's access token renewed (see auth.js).
  */
@@ -12,6 +12,7 @@ import { Container, Button } from 'react-bootstrap';
 import { useTranslation } from 'react-i18next';
 import LandingPage from './LandingPage.jsx';
 import ExplorePage from './ExplorePage.jsx';
+import LogoutPage from './LogoutPage.jsx';
 import { refreshAccessToken } from './auth.js';
 import { useLanguage } from './useLanguage.js';
 
@@ -85,6 +86,7 @@ function App() {
         <Route path="/" element={<LandingPage />} />
         <Route path="/explore" element={<ExplorePage />} />
         <Route path="/record/:ref" element={<ExplorerPlaceholder />} />
+        <Route path="/logout" element={<LogoutPage />} />
       </Routes>
     </BrowserRouter>
   );
