@@ -703,6 +703,13 @@ html, body {
   margin-left: 1rem;
 }
 
+/* The sign-in control, on the explore page only (SiteNav.jsx) */
+.site-nav-sign-in {
+  margin-left: 1rem;
+  min-width: 0;
+  color: #ffffff;
+}
+
 /* On a wide screen the buttons sit in a row, so they get room to either side */
 @media (min-width: 768px) {
   .site-nav .navbar-nav .nav-link {
@@ -735,6 +742,33 @@ html, body {
 
   .site-nav-language {
     margin: 0.75rem 0 0 0;
+  }
+
+  /* The menu above lies over the page, so the bar holds only the site name,
+     the sign-in control and the menu's button, which comes last. They stay
+     on one line, or the bar would double in height: on the narrowest phones
+     the site name gives way, cut short with an ellipsis. */
+  .site-nav .container-fluid {
+    flex-wrap: nowrap;
+  }
+
+  .site-nav-brand {
+    min-width: 0;
+    margin-right: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .site-nav-sign-in {
+    order: 1;
+    flex-shrink: 0;
+    margin: 0 0.5rem 0 auto;
+  }
+
+  .site-nav .navbar-toggler {
+    order: 2;
+    flex-shrink: 0;
+    padding: 0.25rem 0.5rem;
   }
 }
 
@@ -1304,5 +1338,59 @@ button.record-portrait:focus-visible,
     width: 2.25rem;
     height: 3rem;
     font-size: 1.75rem;
+  }
+}
+
+/* Sign-in control (N9, SignInButton.jsx), at the right of the navigation bar */
+.sign-in {
+  margin-left: auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.sign-in-name {
+  min-width: 0;
+  max-width: 12rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sign-in-button {
+  flex-shrink: 0;
+  padding: 0.2rem 0.75rem;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  border-radius: 0.375rem;
+  background: none;
+  color: #ffffff;
+  white-space: nowrap;
+}
+
+.sign-in-button:hover {
+  background-color: rgba(255, 255, 255, 0.15);
+}
+
+.sign-in-button:focus-visible {
+  outline: 3px solid #ffffff;
+  outline-offset: 2px;
+}
+
+/* Over the map and the panels, under the header */
+.sign-in-message {
+  position: fixed;
+  top: 60px;
+  right: 1rem;
+  z-index: 1100;
+  max-width: min(24rem, calc(100vw - 2rem));
+  margin: 0;
+  white-space: normal;
+}
+
+/* A phone's bar has no room for the name beside "Sign out" and the menu's button */
+@media (max-width: 576px) {
+  .sign-in-name {
+    display: none;
   }
 }

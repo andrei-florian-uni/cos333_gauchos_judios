@@ -10,6 +10,11 @@
  * explore page, where it is shown as the current page. On a phone the buttons
  * fold into a menu behind a button at the right of the bar.
  *
+ * On the explore page the bar also holds the sign-in control (N9,
+ * SignInButton.jsx) at its far right. It stays outside the phone menu, so the
+ * visitor can always see whether they are signed in; on a phone it sits just
+ * left of the menu's button.
+ *
  * The texts come from the locale files under `nav.`. Links to the landing
  * page keep the language of the URL (?lang=es). The explore page is still in
  * English (team decision, 2026-11-15), so the link to it carries no language
@@ -20,6 +25,7 @@ import { Link } from 'react-router-dom';
 import { Container, Nav, Navbar } from 'react-bootstrap';
 import { useTranslation } from 'react-i18next';
 import LanguageToggle from './LanguageToggle.jsx';
+import SignInButton from './SignInButton.jsx';
 import { landingLink } from './language.js';
 import { useLanguage } from './useLanguage.js';
 
@@ -40,7 +46,7 @@ const LANDING_LINKS = [
  * @param {object} props
  * @param {'landing'|'explore'} props.page The page the bar heads: the
  *   landing page shows the language toggle, and the explore page marks
- *   "Explore the archive" as the current page.
+ *   "Explore the archive" as the current page and shows the sign-in control.
  * @returns {JSX.Element} The bar.
  */
 function SiteNav({ page }) {
@@ -83,6 +89,13 @@ function SiteNav({ page }) {
             </div>
           )}
         </Navbar.Collapse>
+        {/* After the menu, so that a wide screen shows it at the far right;
+            index.css moves it before the menu's button on a phone */}
+        {onExplore && (
+          <div className="site-nav-sign-in">
+            <SignInButton />
+          </div>
+        )}
       </Container>
     </Navbar>
   );
