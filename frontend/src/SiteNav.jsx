@@ -44,8 +44,8 @@ const LANDING_LINKS = [
  * Renders the navigation bar.
  *
  * @param {object} props
- * @param {'landing'|'explore'} props.page The page the bar heads: the
- *   landing page shows the language toggle, and the explore page marks
+ * @param {'landing'|'explore'|'privacy'} props.page The page the bar heads: the
+ *   landing and privacy pages show the language toggle, and the explore page marks
  *   "Explore the archive" as the current page and shows the sign-in control.
  * @returns {JSX.Element} The bar.
  */
