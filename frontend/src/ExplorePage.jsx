@@ -28,6 +28,7 @@ import { getMapGraves, getRecord, searchArchive } from './api.js';
 import CemeteryMap from './CemeteryMap.jsx';
 import FiltersMenu from './FiltersMenu.jsx';
 import RecordPane from './RecordPane.jsx';
+import SignInButton from './SignInButton.jsx';
 import { describeYears } from './recordDates.js';
 import { matchQuality, personNames } from './labels.js';
 import {
@@ -331,6 +332,7 @@ function ExplorePage() {
         <Link to="/" className="explore-home">&larr; Home</Link>
         <span className="explore-wordmark">Los Gauchos Judíos</span>
         <span className="explore-title">Cemetery explorer</span>
+        <SignInButton />
       </header>
 
       <div className="explore-body">
