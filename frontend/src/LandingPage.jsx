@@ -30,6 +30,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { Container, Row, Col, Button, Form, Carousel, InputGroup } from 'react-bootstrap';
 import { useTranslation } from 'react-i18next';
 import SiteNav from './SiteNav.jsx';
+import { CONTACT_EMAIL } from './contact.js';
 
 // Import local assets for the carousel
 import img1 from './assets/carousel_01_entrance.jpg';
@@ -401,7 +402,7 @@ function LandingPage() {
             
             <div className="d-flex justify-content-between text-muted">
               <div>
-                <a href="mailto:gauchosjudios@princeton.edu" className="me-3">{t('landing.footer.contact')}</a>
+                <a href={`mailto:${CONTACT_EMAIL}`} className="me-3">{t('landing.footer.contact')}</a>
                 <a href="#privacy">{t('landing.footer.privacy')}</a>
               </div>
               <div>&copy; 2026 Los Gauchos Judíos</div>
