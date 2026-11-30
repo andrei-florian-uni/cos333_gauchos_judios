@@ -158,5 +158,63 @@
       "contact": "Contact us",
       "privacy": "Privacy"
     }
+  },
+  "privacy": {
+    "heading": "Privacy",
+    "updated": "Last updated: 30 November 2026",
+    "intro": "Los Gauchos Judíos is a public archive of the Jewish cemetery of Colonia Lucienville, built by a student team at Princeton University. This page says what the site learns about its visitors and what it does with it.",
+    "sections": {
+      "visiting": {
+        "heading": "Visiting without signing in",
+        "p1": "You can search the archive, use the map and read every record without an account. The site shows no advertising, uses no analytics and does not follow you across other websites.",
+        "p2": "A name you search for is sent to our server to find matches. We do not save it in our database. Like any website, the companies that host the site receive your IP address and the address of the pages and searches you request, and may keep them for a time in their technical logs."
+      },
+      "signIn": {
+        "heading": "Signing in with Google",
+        "p1": "Signing in is optional. When you sign in, Google tells us about your account, and we keep only these details:",
+        "items": {
+          "id": "the identifier Google uses for your account",
+          "email": "your email address, which Google must have verified",
+          "name": "your first name, or your full name if your account has no first name",
+          "admin": "whether you are an administrator of the site"
+        },
+        "p2": "Google also sends other basic details of your profile, such as your picture, which we do not keep. We never see your Google password, and we cannot read your email, contacts or files."
+      },
+      "use": {
+        "heading": "How we use your details",
+        "p1": "We use them only to recognise you when you sign in and to show you your name. Other visitors cannot see them.",
+        "p2": "We do not sell them, use them for advertising or send you marketing email."
+      },
+      "browser": {
+        "heading": "What is kept in your browser",
+        "p1": "While you are signed in, your browser tab keeps your first name, a shortened form of your email address and the tokens that prove you are signed in. They are erased when you sign out or close the tab.",
+        "p2": "During sign-in our server sets one cookie, which protects the sign-in. It is removed when you return from Google. If you do not return, your browser removes it when it ends its session."
+      },
+      "providers": {
+        "heading": "Services we rely on",
+        "p1": "These companies process data so that the site can work, and may do so outside your country:",
+        "items": {
+          "google": "Google, for signing in",
+          "render": "Render, which hosts the site and its server",
+          "neon": "Neon, which hosts the database",
+          "cloudinary": "Cloudinary, which delivers the gravestone photographs to your browser"
+        }
+      },
+      "choices": {
+        "heading": "Keeping and deleting your details",
+        "p1": "We keep the details of your account until you ask us to delete them. To find out what we hold about you, correct it or have it deleted, write to us from the email address you signed in with.",
+        "p2": "Signing out of the site does not sign you out of Google. You can withdraw the site's access in your Google Account settings, which does not by itself delete the details we hold."
+      },
+      "archive": {
+        "heading": "People in the archive",
+        "p1": "The archive describes people who have died, from what is carved on their gravestones. If you are a relative and have a question or a correction about a record or a photograph, please write to us."
+      },
+      "changes": {
+        "heading": "Changes to this page",
+        "p1": "If the site starts to collect or use details in another way, we will update this page and the date at its top."
+      }
+    },
+    "contactHeading": "Contact",
+    "contactLead": "Write to us at"
   }
 }
