@@ -72,6 +72,21 @@ export function setLanguageParam(searchParams, language) {
 }
 
 /**
+ * Builds a link to a page of the site in a language, in the form React
+ * Router's `Link` takes.
+ *
+ * @param {string} pathname The page's path, e.g. "/privacy".
+ * @param {string} language The language code, e.g. "es".
+ * @returns {{pathname: string, search: string}} The link's target, e.g.
+ *   { pathname: '/privacy', search: '?lang=es' }; the search is empty for the
+ *   default language.
+ */
+export function pageLink(pathname, language) {
+  const query = setLanguageParam(new URLSearchParams(), language).toString();
+  return { pathname, search: query ? `?${query}` : '' };
+}
+
+/**
  * Builds a link to one part of the landing page in a language, for the
  * navigation bar (SiteNav.jsx), in the form React Router's `Link` takes.
  *
@@ -82,6 +97,5 @@ export function setLanguageParam(searchParams, language) {
  *   the search is empty for the default language.
  */
 export function landingLink(id, language) {
-  const query = setLanguageParam(new URLSearchParams(), language).toString();
-  return { pathname: '/', search: query ? `?${query}` : '', hash: `#${id}` };
+  return { ...pageLink('/', language), hash: `#${id}` };
 }
