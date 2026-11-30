@@ -2,7 +2,8 @@
  * Root application router for the Gauchos Judíos frontend.
  * Connects the public landing page (/), the cemetery explorer route (/explore),
  * and direct record links (/record/:ref), and keeps the interface language in
- * step with the URL's ?lang= parameter (see language.js).
+ * step with the URL's ?lang= parameter (see language.js) and a signed-in
+ * visitor's access token renewed (see auth.js).
  */
 
 import { useEffect } from 'react';
@@ -11,7 +12,11 @@ import { Container, Button } from 'react-bootstrap';
 import { useTranslation } from 'react-i18next';
 import LandingPage from './LandingPage.jsx';
 import ExplorePage from './ExplorePage.jsx';
+import { refreshAccessToken } from './auth.js';
 import { useLanguage } from './useLanguage.js';
+
+/** How often the access token, which lasts an hour, is renewed (ms). */
+const REFRESH_INTERVAL = 30 * 60 * 1000;
 
 /**
  * Makes i18next, the page's `lang` attribute and the browser tab's title
@@ -67,6 +72,12 @@ function ExplorerPlaceholder() {
  * @returns {JSX.Element} The router hierarchy.
  */
 function App() {
+  useEffect(() => {
+    // Does nothing while nobody is signed in.
+    const interval = window.setInterval(refreshAccessToken, REFRESH_INTERVAL);
+    return () => window.clearInterval(interval);
+  }, []);
+
   return (
     <BrowserRouter>
       <LanguageSync />

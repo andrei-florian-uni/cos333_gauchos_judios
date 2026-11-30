@@ -10,7 +10,7 @@
 import { searchParamsFor } from './searchFilters.js';
 
 // The API's address without a trailing slash; empty means the site's own origin.
-const API_URL = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
+export const API_URL = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
 
 const SEARCH_FAILED = 'The search could not be completed. Please try again.';
 const ARCHIVE_FAILED = 'The archive could not be loaded. Please try again.';
