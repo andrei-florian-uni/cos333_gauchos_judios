@@ -3,4 +3,4 @@
  * page both show it, so it is kept in one place.
  */
 
-export const CONTACT_EMAIL = 'gauchosjudios@princeton.edu';
+export const CONTACT_EMAIL = 'judiosgauchos@gmail.com';
