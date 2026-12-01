@@ -5,7 +5,7 @@
  *
  * Every text comes from the locale files under `privacy.`, in the language of
  * the URL. The text states what the site does, so a change to what is
- * collected (auth.py, auth_db.py, auth.js) or to the services used needs a
+ * collected (auth.py, auth_db.py, tributes.py, send_reminders.py, auth.js) or to the services used needs a
  * change there, in both languages, and a new "last updated" date.
  */
 
@@ -25,8 +25,9 @@ const SECTIONS = [
   { key: 'visiting', paragraphs: ['p1', 'p2'] },
   { key: 'signIn', paragraphs: ['p1', 'p2'], items: ['id', 'email', 'name', 'admin'] },
   { key: 'use', paragraphs: ['p1', 'p2'] },
+  { key: 'tributes', paragraphs: ['p1', 'p2', 'p3'], items: ['pebbles', 'candles', 'reminders'] },
   { key: 'browser', paragraphs: ['p1', 'p2'] },
-  { key: 'providers', paragraphs: ['p1'], items: ['google', 'render', 'neon', 'cloudinary'] },
+  { key: 'providers', paragraphs: ['p1'], items: ['google', 'render', 'neon', 'cloudinary', 'resend'] },
   { key: 'choices', paragraphs: ['p1', 'p2'] },
   { key: 'archive', paragraphs: ['p1'] },
   { key: 'changes', paragraphs: ['p1'] },

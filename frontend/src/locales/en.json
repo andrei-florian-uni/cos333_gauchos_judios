@@ -161,7 +161,7 @@
   },
   "privacy": {
     "heading": "Privacy",
-    "updated": "Last updated: 30 November 2026",
+    "updated": "Last updated: 1 December 2026",
     "intro": "Los Gauchos Judíos is a public archive of the Jewish cemetery of Colonia Lucienville, built by a student team at Princeton University. This page says what the site learns about its visitors and what it does with it.",
     "sections": {
       "visiting": {
@@ -182,8 +182,19 @@
       },
       "use": {
         "heading": "How we use your details",
-        "p1": "We use them only to recognise you when you sign in and to show you your name. Other visitors cannot see them.",
+        "p1": "We use them to recognise you when you sign in, to show you your name, to show your first name beside the pebbles and candles you place, and to send the reminders you ask for. If your account has no first name, your full name is shown instead. Other visitors never see your email address.",
         "p2": "We do not sell them, use them for advertising or send you marketing email."
+      },
+      "tributes": {
+        "heading": "Pebbles, candles and reminders",
+        "p1": "These are optional and need you to be signed in. We keep:",
+        "items": {
+          "pebbles": "each pebble, with your relationship to the person and your message if you give them, and when you placed or edited it",
+          "candles": "each candle, and when you lit it",
+          "reminders": "the people whose yahrzeit reminders you asked for"
+        },
+        "p2": "Pebbles are public: anyone can read your first name, relationship and message. While a candle burns (30 days), anyone can see that you lit it. A message we do not publish is kept but not shown. Please do not write private details, yours or anyone else's, in a message.",
+        "p3": "You can edit or delete your own pebbles on the record. Every reminder email has a link that stops those reminders, and you can also stop them on the record."
       },
       "browser": {
         "heading": "What is kept in your browser",
@@ -197,12 +208,13 @@
           "google": "Google, for signing in",
           "render": "Render, which hosts the site and its server",
           "neon": "Neon, which hosts the database",
-          "cloudinary": "Cloudinary, which delivers the gravestone photographs to your browser"
+          "cloudinary": "Cloudinary, which delivers the gravestone photographs to your browser",
+          "resend": "Resend, which sends the reminder emails"
         }
       },
       "choices": {
         "heading": "Keeping and deleting your details",
-        "p1": "We keep the details of your account until you ask us to delete them. To find out what we hold about you, correct it or have it deleted, write to us from the email address you signed in with.",
+        "p1": "We keep the details of your account, and what you place and ask for on records, until you delete it or ask us to. A candle stays in our database after it goes out. To find out what we hold about you, correct it or have it deleted, write to us from the email address you signed in with. Deleting your account deletes your pebbles, candles and reminders too.",
         "p2": "Signing out of the site does not sign you out of Google. You can withdraw the site's access in your Google Account settings, which does not by itself delete the details we hold."
       },
       "archive": {
