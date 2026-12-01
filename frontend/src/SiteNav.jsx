@@ -48,9 +48,13 @@ const LANDING_LINKS = [
  *   the landing page shows the language toggle, the explore page marks
  *   "Explore the archive" as the current page and shows the sign-in control,
  *   and other pages (still in English) show neither.
+ * @param {boolean} [props.adminMode] Whether an admin is in admin mode (A1),
+ *   which the bar shows with a badge beside the site name.
+ * @param {?function(): void} [props.onToggleAdminMode] Switches between admin
+ *   mode and the visitor's view, from the sign-in control's menu.
  * @returns {JSX.Element} The bar.
  */
-function SiteNav({ page }) {
+function SiteNav({ page, adminMode = false, onToggleAdminMode = null }) {
   const { t } = useTranslation();
   const language = useLanguage();
   const onExplore = page === 'explore';
@@ -60,9 +64,16 @@ function SiteNav({ page }) {
     <Navbar expand="md" sticky="top" data-bs-theme="dark" collapseOnSelect className="site-nav">
       <Container fluid className="px-3 px-md-4">
         {/* The site's own name, the same in every language */}
-        <Navbar.Brand as={Link} to={landingLink('home', language)} className="site-nav-brand" lang="es">
-          Los Gauchos Judíos
-        </Navbar.Brand>
+        <div className="d-flex align-items-center gap-2 min-w-0">
+          <Navbar.Brand as={Link} to={landingLink('home', language)} className="site-nav-brand" lang="es">
+            Los Gauchos Judíos
+          </Navbar.Brand>
+          {onExplore && adminMode && (
+            <span className="admin-mode-badge" aria-label="Admin mode active">
+              ADMIN MODE
+            </span>
+          )}
+        </div>
         {/* The phone menu's button; react-bootstrap reads its spoken name from `label` */}
         <Navbar.Toggle aria-controls="site-nav-links" label={t('nav.menu')} />
         <Navbar.Collapse id="site-nav-links">
@@ -94,7 +105,7 @@ function SiteNav({ page }) {
             index.css moves it before the menu's button on a phone */}
         {onExplore && (
           <div className="site-nav-sign-in">
-            <SignInButton />
+            <SignInButton adminMode={adminMode} onToggleAdminMode={onToggleAdminMode} />
           </div>
         )}
       </Container>

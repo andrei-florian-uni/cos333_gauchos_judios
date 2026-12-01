@@ -29,8 +29,9 @@ from flask import Flask, current_app, jsonify, request
 from flask_cors import CORS
 
 import db
+from admin import blueprint as admin_blueprint
 from auth import init_auth
-from search import DEFAULT_LIMIT, SearchIndex, load_encoder, read_dictionary
+from search import DEFAULT_LIMIT, E1Encoder, SearchIndex, load_encoder, read_dictionary
 from tributes import init_tributes
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -51,8 +52,13 @@ class InvalidParameter(ValueError):
     """A request whose parameters cannot be used; answered with status 400."""
 
 
-def load_archive() -> tuple[SearchIndex, list[dict], dict | None]:
+def load_archive(
+    encoder: E1Encoder | None = None,
+) -> tuple[SearchIndex, list[dict], dict | None]:
     """Read the archive from the database: build the search index and list the graves.
+
+    Args:
+        encoder: an already-loaded E1 encoder to reuse, or None to load from disk.
 
     Returns:
         The search index; every grave in cemetery order as `/api/map/graves`
@@ -64,7 +70,7 @@ def load_archive() -> tuple[SearchIndex, list[dict], dict | None]:
         vectors = db.fetch_name_vectors(conn)
         graves = db.fetch_map_graves(conn)
         image = db.fetch_cemetery_image(conn)
-    index = SearchIndex(persons, read_dictionary(), load_encoder(), vectors)
+    index = SearchIndex(persons, read_dictionary(), encoder or load_encoder(), vectors)
     logger.info("Archive read: %d persons, %d spellings, %d graves",
                 len(persons), len(index.spellings.displays), len(graves))
     return index, graves, image
@@ -263,8 +269,19 @@ def create_app(search_index: SearchIndex | None = None,
     application.add_url_rule("/api/map/graves", view_func=map_graves_route, methods=["GET"])
     application.add_url_rule("/api/graves/<ref>", view_func=grave_route, methods=["GET"])
     application.add_url_rule("/health", view_func=health_route, methods=["GET"])
+
+    def reload_archive() -> None:
+        """Reload the search index and map graves after an admin edit, reusing E1."""
+        encoder = application.config["SEARCH_INDEX"].encoder
+        idx, graves, image = load_archive(encoder=encoder)
+        application.config["SEARCH_INDEX"] = idx
+        application.config["MAP_GRAVES"] = graves
+        application.config["MAP_IMAGE"] = image
+
+    application.config["RELOAD_ARCHIVE"] = reload_archive
     init_auth(application)
     init_tributes(application)
+    application.register_blueprint(admin_blueprint)
     application.register_error_handler(InvalidParameter, bad_request)
     application.register_error_handler(500, server_error)
     return application

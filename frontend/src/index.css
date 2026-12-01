@@ -1687,4 +1687,77 @@ button.record-portrait:focus-visible,
   color: #3e5a4d;
   font-size: 1.8rem;
   line-height: 3rem;
+
+/* ── Admin mode (A1, A3, A4) ────────────────────────────────────────────── */
+.admin-mode-badge {
+  display: inline-block;
+  padding: 0.2rem 0.6rem;
+  border-radius: 0.25rem;
+  background-color: #9e4a2b;
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  white-space: nowrap;
+}
+
+.admin-pill-small {
+  padding: 0.1rem 0.4rem;
+  border-radius: 0.2rem;
+  background-color: #9e4a2b;
+  color: #ffffff;
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+}
+
+.admin-toggle-label {
+  display: inline-block;
+  max-width: 8rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
+
+.admin-user-dropdown {
+  min-width: 14rem;
+}
+
+.admin-form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.25rem 0.75rem;
+}
+
+.admin-date-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 0.5rem 0.75rem;
+}
+
+.admin-field-edited {
+  border-color: #c28a2e !important;
+  background-color: #fffbf2 !important;
+}
+
+.admin-edited-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: #c28a2e;
+}
+
+.admin-save-toast {
+  position: fixed;
+  bottom: 1.25rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1200;
+  padding: 0.6rem 1.2rem;
+  border-radius: 0.375rem;
+  background-color: #1a2321;
+  color: #ffffff;
+  font-size: 0.9rem;
+  box-shadow: 0 0.5rem 1.25rem rgba(0, 0, 0, 0.25);
 }

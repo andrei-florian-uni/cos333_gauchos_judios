@@ -19,6 +19,10 @@
  * block (RememberBlock.jsx): candles, pebbles and the next yahrzeit. A
  * photo-only record, with nobody named, has none. The Share button copies a
  * link to the record (N5, recordLinks.js).
+ *
+ * In admin mode (A3, A4) a person's additional details become the editable
+ * AdminRecordForm; the rest of the record stays as it is. A photo-only record
+ * stays read-only.
  */
 
 import { useEffect, useState } from 'react';
@@ -26,6 +30,7 @@ import { Button, Collapse } from 'react-bootstrap';
 import { describeYears, formatHebrewDate, formatPersonDate, hasValue, isDerivedDate } from './recordDates.js';
 import { describeLocation, displayLatinName, personNames } from './labels.js';
 import { thumbnailUrl } from './cloudinary.js';
+import AdminRecordForm from './AdminRecordForm.jsx';
 import PhotoLightbox from './PhotoLightbox.jsx';
 import RememberBlock from './RememberBlock.jsx';
 import { shareLink } from './recordLinks.js';
@@ -117,9 +122,25 @@ function ShareButton({ record }) {
  *   The explore page keeps this, so that the choice carries over from one
  *   record to the next.
  * @param {function(): void} props.onToggleDetails Shows or folds away the details.
+ * @param {boolean} [props.adminMode] Whether an admin is editing records.
+ * @param {number} [props.editVersion] Goes up after each save, so that the form
+ *   and the Remember block (whose yahrzeit may have moved) start afresh.
+ * @param {?function(object, Array<object>): void} [props.onPersonSaved] Called after a save.
+ * @param {?function(Array<object>): void} [props.onChangesUpdate] Told of the unsaved changes.
+ * @param {?object} [props.saveActionRef] Ref the form fills with `{ save }`.
  * @returns {JSX.Element} The record pane.
  */
-function RecordPane({ record, onClose, detailsOpen, onToggleDetails }) {
+function RecordPane({
+  record,
+  onClose,
+  detailsOpen,
+  onToggleDetails,
+  adminMode = false,
+  editVersion = 0,
+  onPersonSaved = null,
+  onChangesUpdate = null,
+  saveActionRef = null,
+}) {
   // The photo open in the lightbox, as an index into lightboxPhotos, or null when it is shut.
   const [lightboxIndex, setLightboxIndex] = useState(null);
 
@@ -201,7 +222,7 @@ function RecordPane({ record, onClose, detailsOpen, onToggleDetails }) {
       </div>
 
       {/* Candles, pebbles and the next yahrzeit (N6, N7), for a named person */}
-      {record.person_id && <RememberBlock personId={record.person_id} names={names} />}
+      {record.person_id && <RememberBlock key={editVersion} personId={record.person_id} names={names} />}
 
       {/* Photos: a strip of thumbnails; clicking one opens it in the lightbox */}
       {stripPhotos.length > 0 ? (
@@ -239,46 +260,57 @@ function RecordPane({ record, onClose, detailsOpen, onToggleDetails }) {
         title={names.primary}
       />
 
-      {/* Additional details: shown at first, folded away by "Show less" */}
-      <div className="mt-auto">
-        <div className="d-flex justify-content-between align-items-center mb-3">
-          <h4 className="h6 fw-semibold mb-0">Additional details</h4>
-          <Button
-            variant="link"
-            size="sm"
-            className="record-details-toggle p-0 text-decoration-none fw-semibold"
-            onClick={onToggleDetails}
-            aria-controls="additional-details-collapse"
-            aria-expanded={detailsOpen}
-          >
-            {detailsOpen ? 'Show less' : 'Show more'} <span aria-hidden="true">{detailsOpen ? '▴' : '▾'}</span>
-          </Button>
-        </div>
-
-        <Collapse in={detailsOpen}>
-          <div id="additional-details-collapse" className="pt-3 border-top">
-            {/* Dates and place, then relatives (Latin beside Hebrew), then the epitaph */}
-            <div className="detail-grid mb-3">
-              <DetailField label="Birth date" value={birthDate} note={birthNote} />
-              <DetailField label="Date of death" value={deathDate} note={deathNote} />
-              <DetailField label="Hebrew date of death" value={hebrewDeathDate} />
-              <DetailField label="Age at death" value={record.age_of_death} />
-              <DetailField label="Location" value={location} wide />
-            </div>
-
-            <div className="detail-grid detail-grid-pairs mb-3">
-              <DetailField label="Father's name" value={displayLatinName(record.father_name_es)} />
-              <DetailField label="Father's name (Hebrew)" value={record.father_name_he} isHebrew={true} />
-              <DetailField label="Husband's name" value={displayLatinName(record.husband_name_es)} />
-              <DetailField label="Husband's name (Hebrew)" value={record.husband_name_he} isHebrew={true} />
-              <DetailField label="Maiden name" value={displayLatinName(record.maiden_name_es)} />
-              <DetailField label="Maiden name (Hebrew)" value={record.maiden_name_he} isHebrew={true} />
-            </div>
-
-            <DetailField label="Epitaph (as on the stone, Spanish and Hebrew)" value={record.epitaph} />
+      {/* The admin's form (A3, A4), or the additional details (N8): shown at
+          first, folded away by "Show less" */}
+      {adminMode && record.person_id ? (
+        <AdminRecordForm
+          key={`${record.person_id}:${editVersion}`}
+          record={record}
+          onSaved={onPersonSaved}
+          onChangesUpdate={onChangesUpdate}
+          saveActionRef={saveActionRef}
+        />
+      ) : (
+        <div className="mt-auto">
+          <div className="d-flex justify-content-between align-items-center mb-3">
+            <h4 className="h6 fw-semibold mb-0">Additional details</h4>
+            <Button
+              variant="link"
+              size="sm"
+              className="record-details-toggle p-0 text-decoration-none fw-semibold"
+              onClick={onToggleDetails}
+              aria-controls="additional-details-collapse"
+              aria-expanded={detailsOpen}
+            >
+              {detailsOpen ? 'Show less' : 'Show more'} <span aria-hidden="true">{detailsOpen ? '▴' : '▾'}</span>
+            </Button>
           </div>
-        </Collapse>
-      </div>
+
+          <Collapse in={detailsOpen}>
+            <div id="additional-details-collapse" className="pt-3 border-top">
+              {/* Dates and place, then relatives (Latin beside Hebrew), then the epitaph */}
+              <div className="detail-grid mb-3">
+                <DetailField label="Birth date" value={birthDate} note={birthNote} />
+                <DetailField label="Date of death" value={deathDate} note={deathNote} />
+                <DetailField label="Hebrew date of death" value={hebrewDeathDate} />
+                <DetailField label="Age at death" value={record.age_of_death} />
+                <DetailField label="Location" value={location} wide />
+              </div>
+
+              <div className="detail-grid detail-grid-pairs mb-3">
+                <DetailField label="Father's name" value={displayLatinName(record.father_name_es)} />
+                <DetailField label="Father's name (Hebrew)" value={record.father_name_he} isHebrew={true} />
+                <DetailField label="Husband's name" value={displayLatinName(record.husband_name_es)} />
+                <DetailField label="Husband's name (Hebrew)" value={record.husband_name_he} isHebrew={true} />
+                <DetailField label="Maiden name" value={displayLatinName(record.maiden_name_es)} />
+                <DetailField label="Maiden name (Hebrew)" value={record.maiden_name_he} isHebrew={true} />
+              </div>
+
+              <DetailField label="Epitaph (as on the stone, Spanish and Hebrew)" value={record.epitaph} />
+            </div>
+          </Collapse>
+        </div>
+      )}
     </div>
   );
 }
