@@ -72,7 +72,8 @@ function PrivacyPage() {
 
   return (
     <>
-      <SiteNav page="privacy" />
+      {/* Headed as the landing page is: with the language toggle, and no page marked current */}
+      <SiteNav page="landing" />
       <main className="privacy-page">
         <Container>
           <Row className="justify-content-center">
