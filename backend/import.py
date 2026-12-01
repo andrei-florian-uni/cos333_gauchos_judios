@@ -19,7 +19,15 @@ one transaction, so a run that fails leaves the database as it was:
    `--placements`), and removes rows the inputs no longer hold. A load that
    would delete more than 2% of the people, graves or photos stops unless
    `--allow-deletions` is given;
-5. encodes with E1 every name spelling that `name_vectors` does not yet hold.
+5. encodes with E1 every name spelling that `name_vectors` does not yet hold;
+6. when the yahrzeit table exists (tributes_db.py), works out ten years of
+   yahrzeit dates for everyone again (yahrzeit.py).
+
+Once visitors leave pebbles, candles and reminders, a load must not move them
+to someone else: a load stops if the people on a shared stone that carries
+any would change (`--allow-moved-tributes` overrides it, once you have checked
+that everyone kept their place), or if it would delete a person who carries
+any (`--allow-deletions` overrides it).
 
 Running it twice changes nothing. A database still holding the earlier schema
 needs `--rebuild` once, which drops the four old archive tables (`name_vectors`
@@ -48,6 +56,7 @@ from pathlib import Path
 import psycopg
 
 import db
+import yahrzeit
 from date_ranges import UPPER_COLUMNS, derive_ranges, has_civil_date
 from hebrew_dates import parse_hebrew_date
 from search import collect_names, load_encoder, read_dictionary
@@ -422,12 +431,17 @@ def warn_if_stone_changed(key: tuple, stone_ids: list[uuid.UUID], stone: Stone,
                                 "changed; check that links to them still fit")
 
 
+def stone_person_ids(key: tuple, stone: Stone) -> list[uuid.UUID]:
+    """Return the ids of a stone's people, in their order in the CSV."""
+    return [stable_id("person", *key, place) for place in range(1, len(stone.persons) + 1)]
+
+
 def write_persons(conn: psycopg.Connection, archive: Archive, grave_ids: dict[tuple, uuid.UUID],
                   before: dict[tuple, dict]) -> list[uuid.UUID]:
     """Upsert every person; return their ids (see warn_if_stone_changed for how ids arise)."""
     values, ids = [], []
     for key, stone in archive.stones.items():
-        stone_ids = [stable_id("person", *key, place) for place in range(1, len(stone.persons) + 1)]
+        stone_ids = stone_person_ids(key, stone)
         warn_if_stone_changed(key, stone_ids, stone, before, archive)
         for person_id, person in zip(stone_ids, stone.persons):
             ids.append(person_id)
@@ -548,6 +562,71 @@ def delete_stale_rows(conn: psycopg.Connection, stale: dict[str, list[uuid.UUID]
         conn.execute(f"DELETE FROM {table} WHERE id = ANY(%s)", (stale[table],))
 
 
+# ═════════════════════════════════════════════════════════════════════════════
+# TRIBUTES  —  pebbles, candles and reminders stay with their person
+# ═════════════════════════════════════════════════════════════════════════════
+def interaction_tables_exist(conn: psycopg.Connection) -> bool:
+    """True if the database holds the tables of tributes_db.py (tribute, subscription, yahrzeit)."""
+    return conn.execute("SELECT to_regclass('tribute') IS NOT NULL AND to_regclass('subscription')"
+                        " IS NOT NULL AND to_regclass('yahrzeit') IS NOT NULL AS ready"
+                        ).fetchone()["ready"]
+
+
+def people_with_tributes(conn: psycopg.Connection) -> set[uuid.UUID]:
+    """Return the ids of the people who carry a pebble, a candle or a reminder."""
+    if not interaction_tables_exist(conn):
+        return set()
+    rows = conn.execute("SELECT person_id FROM tribute UNION SELECT person_id FROM subscription")
+    return {row["person_id"] for row in rows}
+
+
+def moved_tribute_stones(archive: Archive, before: dict[tuple, dict],
+                         carried: set[uuid.UUID]) -> list[str]:
+    """Return the shared stones carrying tributes whose people would change.
+
+    Ids follow each person's place among the stone's names (see
+    warn_if_stone_changed), so a person added, removed or moved on a shared
+    stone would hand their pebbles and reminders to someone else. A corrected
+    name looks the same from here, which is why the load can be told to go on.
+    """
+    moved = []
+    for key, stone in archive.stones.items():
+        then = before.get(key, {})
+        now = dict(zip(stone_person_ids(key, stone), map(names_of, stone.persons)))
+        if then and then != now and max(len(then), len(now)) > 1 and carried & set(then):
+            moved.append(db.grave_ref(*key))
+    return moved
+
+
+def check_tributes_kept(moved: list[str], deleted: set[uuid.UUID],
+                        allow_moved: bool, allow_deletions: bool) -> None:
+    """Stop the load if it would move or delete pebbles, candles or reminders.
+
+    Args:
+        moved: the stones from moved_tribute_stones.
+        deleted: the people carrying tributes whom the load would delete.
+        allow_moved: go on although stones are listed in `moved`.
+        allow_deletions: go on although people are listed in `deleted`.
+
+    Raises:
+        SystemExit: a problem that was not allowed; the transaction then rolls
+            back and nothing changes.
+    """
+    problems = []
+    if moved and not allow_moved:
+        problems.append(f"the people would change on the shared stones {', '.join(moved)}, "
+                        "whose pebbles, candles or reminders would then belong to someone "
+                        "else; if each person kept their place (a name was corrected, say), "
+                        "run again with --allow-moved-tributes")
+    if deleted and not allow_deletions:
+        problems.append(f"{len(deleted)} people with pebbles, candles or reminders would be "
+                        "deleted, and those with them; if that is intended, run again with "
+                        "--allow-deletions")
+    if problems:
+        raise SystemExit("This load stopped: " + "; and ".join(problems)
+                         + ". Nothing was changed.")
+
+
 def vector_literal(vector: Sequence[float]) -> str:
     """Return an E1 vector in pgvector's text form, "[0.12,-0.5,…]"."""
     return "[" + ",".join(f"{value:.9g}" for value in vector) + "]"
@@ -586,12 +665,18 @@ class Inputs:
     photos: list[dict] | None
 
 
-def load(conn: psycopg.Connection, inputs: Inputs, allow_deletions: bool = False) -> dict:
-    """Write the inputs into an open transaction; return what changed, for the report."""
+def load(conn: psycopg.Connection, inputs: Inputs, allow_deletions: bool = False,
+         allow_moved_tributes: bool = False) -> dict:
+    """Write the inputs into an open transaction; return what changed, for the report.
+
+    `allow_deletions` and `allow_moved_tributes` are the command line's
+    options of those names (see main).
+    """
     conn.execute("SELECT pg_advisory_xact_lock(%s)", (LOCK_KEY,))   # one load at a time
     cemetery_id = write_cemetery(conn, inputs.image)
     stored = count_rows(conn, cemetery_id)
     before = stored_people(conn, cemetery_id)
+    carried = people_with_tributes(conn)
     keys = set(inputs.archive.stones) | set(inputs.placements or {})
     grave_ids = write_graves(conn, cemetery_id, keys)
     person_ids = write_persons(conn, inputs.archive, grave_ids, before)
@@ -602,6 +687,8 @@ def load(conn: psycopg.Connection, inputs: Inputs, allow_deletions: bool = False
         photo_ids = write_photos(conn, grave_ids, inputs.photos)
     stale = stale_rows(conn, cemetery_id,
                        Kept(keys, person_ids, photo_ids, inputs.placements is not None))
+    check_tributes_kept(moved_tribute_stones(inputs.archive, before, carried),
+                        carried & set(stale["person"]), allow_moved_tributes, allow_deletions)
     delete_stale_rows(conn, stale, stored, allow_deletions)
     spellings_added = add_name_vectors(conn, inputs.archive.stones)
     after = count_rows(conn, cemetery_id)
@@ -609,7 +696,9 @@ def load(conn: psycopg.Connection, inputs: Inputs, allow_deletions: bool = False
                for table in ("grave", "person", "photo")},
             "photo-only stones": sum(1 for stone in inputs.archive.stones.values()
                                      if not stone.persons),
-            "spellings added": spellings_added}
+            "spellings added": spellings_added,
+            "yahrzeit dates": (yahrzeit.refresh(conn) if interaction_tables_exist(conn)
+                               else "no yahrzeit table")}
 
 
 def print_report(archive: Archive, counts: dict, dry_run: bool) -> None:
@@ -659,6 +748,9 @@ def main() -> None:
     parser.add_argument("--allow-deletions", action="store_true",
                         help="delete rows even when a table would lose more than "
                              f"{MAX_DELETED_SHARE * 100:.0f}%% of them")
+    parser.add_argument("--allow-moved-tributes", action="store_true",
+                        help="load even when the people change on a shared stone that carries "
+                             "pebbles, candles or reminders")
     parser.add_argument("--dry-run", action="store_true", help="roll everything back at the end")
     args = parser.parse_args()
 
@@ -669,7 +761,7 @@ def main() -> None:
     with db.connect(url) as conn:
         if prepare_tables(conn, args.rebuild):
             print("  The earlier schema's tables were dropped (--rebuild).")
-        counts = load(conn, inputs, args.allow_deletions)
+        counts = load(conn, inputs, args.allow_deletions, args.allow_moved_tributes)
         if args.dry_run:
             conn.rollback()
     print_report(inputs.archive, counts, args.dry_run)

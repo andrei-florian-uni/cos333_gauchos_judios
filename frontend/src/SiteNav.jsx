@@ -44,9 +44,10 @@ const LANDING_LINKS = [
  * Renders the navigation bar.
  *
  * @param {object} props
- * @param {'landing'|'explore'} props.page The page the bar heads: the
- *   landing page shows the language toggle, and the explore page marks
- *   "Explore the archive" as the current page and shows the sign-in control.
+ * @param {'landing'|'explore'|'other'} props.page The page the bar heads:
+ *   the landing page shows the language toggle, the explore page marks
+ *   "Explore the archive" as the current page and shows the sign-in control,
+ *   and other pages (still in English) show neither.
  * @returns {JSX.Element} The bar.
  */
 function SiteNav({ page }) {
@@ -83,7 +84,7 @@ function SiteNav({ page }) {
               {t('nav.explore')}
             </Nav.Link>
           </Nav>
-          {!onExplore && (
+          {page === 'landing' && (
             <div className="site-nav-language">
               <LanguageToggle onDark />
             </div>

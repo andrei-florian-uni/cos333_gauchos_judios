@@ -13,16 +13,25 @@
  * "Show less" folds them away and "Show more" brings them back. The grave's
  * photos, from Cloudinary, show as a strip of thumbnails, with the portrait
  * (if any) beside the dates; clicking one opens PhotoLightbox, a full-screen
- * carousel with zoom. A grave with no photos shows a note in their place. The
- * Share button is a placeholder until shared links (N5).
+ * carousel with zoom. A grave with no photos shows a note in their place.
+ *
+ * Between the header and the photos, a person's record holds the Remember
+ * block (RememberBlock.jsx): candles, pebbles and the next yahrzeit. A
+ * photo-only record, with nobody named, has none. The Share button copies a
+ * link to the record (N5, recordLinks.js).
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button, Collapse } from 'react-bootstrap';
 import { describeYears, formatHebrewDate, formatPersonDate, hasValue, isDerivedDate } from './recordDates.js';
 import { describeLocation, displayLatinName, personNames } from './labels.js';
 import { thumbnailUrl } from './cloudinary.js';
 import PhotoLightbox from './PhotoLightbox.jsx';
+import RememberBlock from './RememberBlock.jsx';
+import { shareLink } from './recordLinks.js';
+
+/** How long the Share button says "Link copied", in milliseconds. */
+const COPIED_TIME = 2500;
 
 /** The note under a derived date, saying where it comes from. */
 const DERIVED_NOTES = {
@@ -58,6 +67,42 @@ function DetailField({ label, value, isHebrew = false, note = null, wide = false
         <span className="redacted">Not on record</span>
       )}
     </div>
+  );
+}
+
+/**
+ * The Share button (N5): copies a link to the record, and says so for a
+ * moment. Where the browser does not allow copying, it shows the link in a
+ * prompt to copy by hand.
+ *
+ * @param {object} props
+ * @param {object} props.record The record pane's record (ref, persons, person_id).
+ * @returns {JSX.Element} The button.
+ */
+function ShareButton({ record }) {
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!copied) return undefined;
+    const timer = window.setTimeout(() => setCopied(false), COPIED_TIME);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+
+  /** Copies the link, or shows it when copying is not allowed. */
+  const handleClick = async () => {
+    const link = shareLink(record);
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopied(true);
+    } catch {
+      window.prompt('Copy this link to the record:', link);
+    }
+  };
+
+  return (
+    <Button variant="outline-secondary" size="sm" className="me-2" onClick={handleClick} aria-live="polite">
+      {copied ? '✓ Link copied' : 'Share'}
+    </Button>
   );
 }
 
@@ -110,9 +155,7 @@ function RecordPane({ record, onClose, detailsOpen, onToggleDetails }) {
             ← Results
           </Button>
           <div>
-            <Button variant="outline-secondary" size="sm" className="me-2">
-              Share
-            </Button>
+            <ShareButton record={record} />
             <Button variant="light" size="sm" onClick={onClose} aria-label="Close">
               ×
             </Button>
@@ -156,6 +199,9 @@ function RecordPane({ record, onClose, detailsOpen, onToggleDetails }) {
           <div className="text-muted small">{location}</div>
         </div>
       </div>
+
+      {/* Candles, pebbles and the next yahrzeit (N6, N7), for a named person */}
+      {record.person_id && <RememberBlock personId={record.person_id} names={names} />}
 
       {/* Photos: a strip of thumbnails; clicking one opens it in the lightbox */}
       {stripPhotos.length > 0 ? (

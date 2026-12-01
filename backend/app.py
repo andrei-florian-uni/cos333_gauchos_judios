@@ -16,7 +16,9 @@ does with `gunicorn app:app`. Settings come from the environment, or from
                    defaults to Vite's development server, http://localhost:5173
 
 Google sign-in has settings of its own, listed in `auth.py`; without them the
-archive works and sign-in is off.
+archive works and sign-in is off. Pebbles, candles and yahrzeit reminders
+(`tributes.py`) need their tables, which `python backend/tributes_db.py`
+creates; without them the archive works and those routes answer 503.
 """
 import logging
 import os
@@ -29,6 +31,7 @@ from flask_cors import CORS
 import db
 from auth import init_auth
 from search import DEFAULT_LIMIT, SearchIndex, load_encoder, read_dictionary
+from tributes import init_tributes
 
 # ═════════════════════════════════════════════════════════════════════════════
 # SETTINGS
@@ -213,11 +216,12 @@ def grave_route(ref):
 
 
 def health_route():
-    """GET /health: whether the service is up, how many people it can search, and
-    whether visitors can sign in."""
+    """GET /health: whether the service is up, how many people it can search,
+    whether visitors can sign in, and whether pebbles, candles and reminders work."""
     return jsonify({"status": "ok",
                     "persons": len(current_app.config["SEARCH_INDEX"].persons),
-                    "sign_in": current_app.config["SIGN_IN"]})
+                    "sign_in": current_app.config["SIGN_IN"],
+                    "tributes": current_app.config["TRIBUTES"]})
 
 
 def bad_request(error: InvalidParameter):
@@ -260,6 +264,7 @@ def create_app(search_index: SearchIndex | None = None,
     application.add_url_rule("/api/graves/<ref>", view_func=grave_route, methods=["GET"])
     application.add_url_rule("/health", view_func=health_route, methods=["GET"])
     init_auth(application)
+    init_tributes(application)
     application.register_error_handler(InvalidParameter, bad_request)
     application.register_error_handler(500, server_error)
     return application
