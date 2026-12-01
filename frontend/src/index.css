@@ -1687,6 +1687,7 @@ button.record-portrait:focus-visible,
   color: #3e5a4d;
   font-size: 1.8rem;
   line-height: 3rem;
+}
 
 /* ── Admin mode (A1, A3, A4) ────────────────────────────────────────────── */
 .admin-mode-badge {
