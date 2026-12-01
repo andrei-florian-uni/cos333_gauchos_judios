@@ -23,10 +23,17 @@
  * the map, loads the grave from /api/graves/<ref> and opens the record pane;
  * the map highlights the graves of a name search's results (or of everyone
  * who passes the filters) and flies to the grave that is open.
+ *
+ * The record that is open is in the URL too (N5): the page is also served at
+ * /record/<ref> (see recordLinks.js), with the person in ?person= on a shared
+ * stone and the search in the rest of the query. Opening a record replaces
+ * the address with its own, and closing it goes back to /explore, without
+ * adding to the browser's history; arriving at a record's address (a shared
+ * link, a reminder email, a return from signing in) opens that record.
  */
 
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Spinner, Alert, Form, Button } from 'react-bootstrap';
 import { getMapGraves, getRecord, searchArchive } from './api.js';
 import CemeteryMap from './CemeteryMap.jsx';
@@ -34,6 +41,7 @@ import FiltersMenu from './FiltersMenu.jsx';
 import RecordPane from './RecordPane.jsx';
 import SiteNav from './SiteNav.jsx';
 import { describeYears } from './recordDates.js';
+import { PERSON_PARAM, recordPath } from './recordLinks.js';
 import { matchQuality, personNames } from './labels.js';
 import {
   NO_FILTERS, clearFilters, describeFilters, hasFilters, passesFilters, readFilters,
@@ -161,11 +169,18 @@ function SearchForm({ initialQuery, filters, onSearch }) {
  * @returns {JSX.Element} The explore page.
  */
 function ExplorePage() {
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  // The record in the URL (/record/<ref>?person=<id>), if any.
+  const { ref: urlRef = null } = useParams();
+  const urlPerson = searchParams.get(PERSON_PARAM);
   const urlQuery = searchParams.get('q') || '';
-  // A new filters object only when the URL's query string changes, so the
-  // search effect below does not run again on every render.
-  const urlParams = searchParams.toString();
+  // A new filters object only when the URL's search changes (the person is
+  // not part of it), so the search effect below does not run again on every
+  // render or when a record opens.
+  const searchOnly = new URLSearchParams(searchParams);
+  searchOnly.delete(PERSON_PARAM);
+  const urlParams = searchOnly.toString();
   const filters = useMemo(() => readFilters(new URLSearchParams(urlParams)), [urlParams]);
   const filtersSet = hasFilters(filters);
   // The whole search (name and filters) as one string, e.g. "q=Eva&section=women".
@@ -203,6 +218,10 @@ function ExplorePage() {
   const [detailsOpen, setDetailsOpen] = useState(true);
   // The panels floating over the map, so the map can keep clear of them.
   const panelsRef = useRef(null);
+  // The search and navigate of the latest render, for openRecord, which
+  // stays the same function between renders.
+  const latest = useRef({ searchString, navigate });
+  useEffect(() => { latest.current = { searchString, navigate }; }, [searchString, navigate]);
 
   // Only a search with a name runs: the API finds no one without one.
   const searchKey = urlQuery ? `${attempt}:${searchString}` : '';
@@ -239,14 +258,29 @@ function ExplorePage() {
   }, [urlQuery, filters, searchKey]);
 
   /**
-   * Closes the record pane and forgets any record still loading.
+   * Empties the record pane and forgets any record still loading, leaving
+   * the URL alone. It only uses state setters and a ref, so it can stay the
+   * same function between renders.
    */
-  const closeRecord = () => {
+  const forgetRecord = useCallback(() => {
     requestedRecord.current = null;
     setSelectedRecord(null);
     setSelectedRef(null);
     setRecordLoading(false);
     setRecordError(null);
+  }, []);
+
+  /**
+   * Closes the record pane; the address goes back from the record's to
+   * /explore with the same search, replacing the history entry.
+   *
+   * @param {boolean} [updateUrl] False when the caller sets the address itself.
+   */
+  const closeRecord = (updateUrl = true) => {
+    forgetRecord();
+    if (updateUrl && urlRef) {
+      navigate(searchString ? `/explore?${searchString}` : '/explore', { replace: true });
+    }
   };
 
   /**
@@ -259,13 +293,14 @@ function ExplorePage() {
    * @param {object} newFilters The filters to search with.
    */
   const handleSearch = (query, newFilters) => {
-    const next = searchParamsFor(query, newFilters);
-    if (next.toString() === searchString) {
+    const next = searchParamsFor(query, newFilters).toString();
+    if (next === searchString) {
       setAttempt((count) => count + 1);
+      closeRecord();
     } else {
-      setSearchParams(next);
+      closeRecord(false);
+      navigate(next ? `/explore?${next}` : '/explore');
     }
-    closeRecord();
   };
 
   /**
@@ -274,9 +309,12 @@ function ExplorePage() {
    * several people. It only uses state setters and a ref, so it can stay the
    * same function between renders, which lets the map skip redrawing graves.
    *
+   * Once loaded, the address becomes the record's (see recordLinks.js).
+   *
    * @param {string} ref The grave's reference, e.g. "W-12-4".
-   * @param {?string} personId The person to show, or null for a grave with no
-   *   one named on it (a photo-only record).
+   * @param {?string} personId The person to show; null (or someone not on
+   *   the stone) shows the stone's first person, or nobody on a photo-only
+   *   record.
    */
   const openRecord = useCallback((ref, personId) => {
     const key = `${ref}|${personId ?? ''}`;
@@ -288,9 +326,14 @@ function ExplorePage() {
     getRecord(ref)
       .then((graveData) => {
         if (requestedRecord.current !== key) return;
-        const fullPersonData = graveData.persons.find((p) => p.id === personId) || {};
-        setSelectedRecord({ ...graveData, ...fullPersonData, person_id: personId });
+        const person = graveData.persons.find((p) => p.id === personId) ?? graveData.persons[0] ?? null;
+        const shownId = person?.id ?? null;
+        // The key of what is shown, which the URL will name.
+        requestedRecord.current = `${ref}|${shownId ?? ''}`;
+        setSelectedRecord({ ...graveData, ...(person ?? {}), person_id: shownId });
         setRecordLoading(false);
+        const { searchString: search, navigate: go } = latest.current;
+        go(recordPath(ref, shownId, graveData.persons.length > 1, search), { replace: true });
       })
       .catch((err) => {
         if (requestedRecord.current !== key) return;
@@ -301,6 +344,19 @@ function ExplorePage() {
         setRecordLoading(false);
       });
   }, []);
+
+  // Follow the address: a record's address that is not the record asked for
+  // (on arrival, or after Back or Forward) opens it, and an address without a
+  // record closes the pane. Opening a record sets the address to the record
+  // asked for, so this does nothing then.
+  useEffect(() => {
+    if (urlRef) {
+      const [ref, person] = (requestedRecord.current ?? '|').split('|');
+      if (ref !== urlRef || (urlPerson && urlPerson !== person)) openRecord(urlRef, urlPerson);
+    } else if (requestedRecord.current !== null) {
+      forgetRecord();
+    }
+  }, [urlRef, urlPerson, openRecord, forgetRecord]);
 
   // The list: the name search's results, best first, or everyone who passes
   // the filters, in cemetery order. It opens only once a name or a filter is
@@ -482,7 +538,7 @@ function ExplorePage() {
                 </div>
               )}
               {!recordLoading && recordError && (
-                <Alert variant="danger" dismissible onClose={closeRecord}>
+                <Alert variant="danger" dismissible onClose={() => closeRecord()}>
                   {recordError}
                 </Alert>
               )}
@@ -490,7 +546,7 @@ function ExplorePage() {
                 <div className="explore-panel-scroll">
                   <RecordPane
                     record={selectedRecord}
-                    onClose={closeRecord}
+                    onClose={() => closeRecord()}
                     detailsOpen={detailsOpen}
                     onToggleDetails={() => setDetailsOpen((open) => !open)}
                   />
