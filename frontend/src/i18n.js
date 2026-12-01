@@ -3,8 +3,9 @@
  * visitor's language (Project Design › Application Architecture: react-i18next).
  *
  * The text lives in locales/en.json and locales/es.json: `common` for text
- * shared between pages and `landing` for the landing page, the only page
- * translated so far. The other pages will add their own objects.
+ * shared between pages, `nav` for the navigation bar, and `landing` and
+ * `privacy` for the two pages translated so far. The other pages will add
+ * their own objects.
  * Components read it with react-i18next's `useTranslation` hook, e.g.
  * t('landing.hero.learnMore'). Both files are bundled with the app, so a
  * change of language needs no request.

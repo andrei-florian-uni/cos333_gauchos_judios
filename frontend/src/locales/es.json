@@ -158,5 +158,63 @@
       "contact": "Contactanos",
       "privacy": "Privacidad"
     }
+  },
+  "privacy": {
+    "heading": "Privacidad",
+    "updated": "Última actualización: 30 de noviembre de 2026",
+    "intro": "Los Gauchos Judíos es un archivo público del cementerio judío de Colonia Lucienville, creado por un equipo de estudiantes de la Universidad de Princeton. En esta página te contamos qué datos recibe el sitio sobre quienes lo visitan y qué hace con ellos.",
+    "sections": {
+      "visiting": {
+        "heading": "Visitar el sitio sin iniciar sesión",
+        "p1": "Podés buscar en el archivo, usar el mapa y leer todos los registros sin tener una cuenta. El sitio no muestra publicidad, no usa herramientas de análisis y no te sigue por otros sitios web.",
+        "p2": "Cuando buscás un nombre, lo enviamos a nuestro servidor para encontrar coincidencias. No lo guardamos en nuestra base de datos. Como en cualquier sitio web, las empresas que lo alojan reciben tu dirección IP y la dirección de las páginas y búsquedas que pedís, y pueden conservarlas por un tiempo en sus registros técnicos."
+      },
+      "signIn": {
+        "heading": "Iniciar sesión con Google",
+        "p1": "Iniciar sesión es opcional. Cuando lo hacés, Google nos informa sobre tu cuenta, y guardamos solamente estos datos:",
+        "items": {
+          "id": "el identificador que Google usa para tu cuenta",
+          "email": "tu dirección de correo electrónico, que Google tiene que haber verificado",
+          "name": "tu nombre de pila, o tu nombre completo si tu cuenta no tiene nombre de pila",
+          "admin": "si administrás el sitio"
+        },
+        "p2": "Google también envía otros datos básicos de tu perfil, como tu foto, que no guardamos. Nunca vemos tu contraseña de Google y no podemos leer tu correo, tus contactos ni tus archivos."
+      },
+      "use": {
+        "heading": "Cómo usamos tus datos",
+        "p1": "Los usamos solamente para reconocerte cuando iniciás sesión y para mostrarte tu nombre. Las demás personas que visitan el sitio no pueden verlos.",
+        "p2": "No los vendemos, no los usamos para publicidad y no te enviamos correos promocionales."
+      },
+      "browser": {
+        "heading": "Qué se guarda en tu navegador",
+        "p1": "Mientras tenés la sesión iniciada, la pestaña de tu navegador guarda tu nombre de pila, una forma abreviada de tu dirección de correo y los códigos (tokens) que demuestran que iniciaste sesión. Se borran cuando cerrás la sesión o la pestaña.",
+        "p2": "Mientras iniciás sesión, nuestro servidor crea una cookie que protege ese proceso. Se elimina cuando volvés de Google. Si no volvés, tu navegador la elimina cuando termina su sesión."
+      },
+      "providers": {
+        "heading": "Servicios que usamos",
+        "p1": "Estas empresas procesan datos para que el sitio funcione, y pueden hacerlo fuera de tu país:",
+        "items": {
+          "google": "Google, para iniciar sesión",
+          "render": "Render, que aloja el sitio y su servidor",
+          "neon": "Neon, que aloja la base de datos",
+          "cloudinary": "Cloudinary, que envía las fotografías de las lápidas a tu navegador"
+        }
+      },
+      "choices": {
+        "heading": "Conservar y eliminar tus datos",
+        "p1": "Conservamos los datos de tu cuenta hasta que nos pidas que los eliminemos. Para saber qué datos tuyos tenemos, corregirlos o pedir que los eliminemos, escribinos desde la dirección de correo con la que iniciaste sesión.",
+        "p2": "Cerrar la sesión en el sitio no cierra tu sesión de Google. Podés retirar el acceso del sitio en la configuración de tu cuenta de Google, pero eso por sí solo no elimina los datos que tenemos."
+      },
+      "archive": {
+        "heading": "Las personas del archivo",
+        "p1": "El archivo describe a personas fallecidas, a partir de lo que está grabado en sus lápidas. Si sos familiar y tenés una pregunta o una corrección sobre un registro o una fotografía, escribinos."
+      },
+      "changes": {
+        "heading": "Cambios en esta página",
+        "p1": "Si el sitio empieza a reunir o usar datos de otra manera, vamos a actualizar esta página y la fecha que figura al comienzo."
+      }
+    },
+    "contactHeading": "Contacto",
+    "contactLead": "Escribinos a"
   }
 }

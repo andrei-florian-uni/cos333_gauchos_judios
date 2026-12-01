@@ -20,16 +20,19 @@
  * Proper names (the cemetery's Spanish name, people's names) are the same in
  * both languages and stay in this file.
  *
- * Only this page is translated for now: the other pages stay in English until
+ * Only this page and the privacy page are translated for now: the others stay in English until
  * their features are complete (team decision, 2026-11-15), so the links to
  * the explore page do not pass the language on.
  */
 
 import { useState, useRef, useEffect } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Container, Row, Col, Button, Form, Carousel, InputGroup } from 'react-bootstrap';
 import { useTranslation } from 'react-i18next';
 import SiteNav from './SiteNav.jsx';
+import { CONTACT_EMAIL } from './contact.js';
+import { pageLink } from './language.js';
+import { useLanguage } from './useLanguage.js';
 
 // Import local assets for the carousel
 import img1 from './assets/carousel_01_entrance.jpg';
@@ -105,6 +108,7 @@ function LandingPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { t } = useTranslation();
+  const language = useLanguage();
 
   /**
    * Ref callback that registers an element to fade in.
@@ -401,8 +405,8 @@ function LandingPage() {
             
             <div className="d-flex justify-content-between text-muted">
               <div>
-                <a href="mailto:gauchosjudios@princeton.edu" className="me-3">{t('landing.footer.contact')}</a>
-                <a href="#privacy">{t('landing.footer.privacy')}</a>
+                <a href={`mailto:${CONTACT_EMAIL}`} className="me-3">{t('landing.footer.contact')}</a>
+                <Link to={pageLink('/privacy', language)}>{t('landing.footer.privacy')}</Link>
               </div>
               <div>&copy; 2026 Los Gauchos Judíos</div>
             </div>

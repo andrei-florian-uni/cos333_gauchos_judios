@@ -11,6 +11,7 @@ import { BrowserRouter, Routes, Route, Link, useSearchParams, useParams } from '
 import { Container, Button } from 'react-bootstrap';
 import { useTranslation } from 'react-i18next';
 import LandingPage from './LandingPage.jsx';
+import PrivacyPage from './PrivacyPage.jsx';
 import ExplorePage from './ExplorePage.jsx';
 import LogoutPage from './LogoutPage.jsx';
 import { refreshAccessToken } from './auth.js';
@@ -84,6 +85,7 @@ function App() {
       <LanguageSync />
       <Routes>
         <Route path="/" element={<LandingPage />} />
+        <Route path="/privacy" element={<PrivacyPage />} />
         <Route path="/explore" element={<ExplorePage />} />
         <Route path="/record/:ref" element={<ExplorerPlaceholder />} />
         <Route path="/logout" element={<LogoutPage />} />

@@ -347,6 +347,27 @@ html, body {
   color: #aebdb8 !important;
 }
 
+/* Privacy page (PrivacyPage.jsx): one column of text */
+.privacy-page {
+  padding: 3rem 0 4rem;
+  line-height: 1.65;
+}
+
+.privacy-section {
+  margin-top: 2rem;
+}
+
+.privacy-section h2 {
+  color: #3e5a4d;
+  font-weight: 600;
+}
+
+.privacy-section a {
+  color: #3e5a4d;
+  /* A long address breaks rather than widening a phone's page */
+  overflow-wrap: anywhere;
+}
+
 /* Explore page: the Filters button, its pop-up and the filter chips (wireframe 2.4) */
 .filters-toggle {
   /* Bootstrap draws buttons from these variables: an outlined pill in the site's green */
