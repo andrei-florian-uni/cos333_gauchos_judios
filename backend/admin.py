@@ -1,9 +1,9 @@
 """Admin routes for editing gravestone person records (A3, A4).
 
 Every route here requires a signed-in user whose `app_user.is_admin` flag is
-true. Saving an edit updates PostgreSQL, recomputes derived date ranges,
-encodes any new name spellings into `name_vectors` with E1, and refreshes the
-worker's in-memory search index and map cache.
+true. Saving an edit updates PostgreSQL, recomputes derived date ranges and
+yahrzeit dates, encodes any new name spellings into `name_vectors` with E1, and
+refreshes the worker's in-memory search index and map cache.
 """
 from datetime import date
 from functools import wraps
@@ -17,6 +17,7 @@ import auth
 import date_ranges
 import db
 import search
+import yahrzeit
 
 # ═════════════════════════════════════════════════════════════════════════════
 # SETTINGS
@@ -233,6 +234,8 @@ def update_person_route(person_id: str):
             if updated is None:
                 return jsonify({"error": "Person not found."}), 404
             encode_new_spellings(conn, updated)
+            if current_app.config["TRIBUTES"]:  # the yahrzeit table exists (tributes.py)
+                yahrzeit.refresh(conn)
     except psycopg.errors.CheckViolation:
         return jsonify({"error": "One or more date values are outside the allowed range."}), 400
 
