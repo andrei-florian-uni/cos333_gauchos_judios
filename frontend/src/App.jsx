@@ -1,10 +1,9 @@
 /**
  * Root application router for the Gauchos Judíos frontend.
  * Connects the public landing page (/), the cemetery explorer route (/explore),
- * direct record links (/record/:ref), the signed-out page (/logout) and the
- * privacy page (/privacy), and keeps the interface language in step with the
- * URL's ?lang= parameter (see language.js) and a signed-in visitor's access
- * token renewed (see auth.js).
+ * direct record links (/record/:ref) and the signed-out page (/logout), and keeps the interface language in
+ * step with the URL's ?lang= parameter (see language.js) and a signed-in
+ * visitor's access token renewed (see auth.js).
  */
 
 import { useEffect } from 'react';
@@ -12,9 +11,9 @@ import { BrowserRouter, Routes, Route, Link, useSearchParams, useParams } from '
 import { Container, Button } from 'react-bootstrap';
 import { useTranslation } from 'react-i18next';
 import LandingPage from './LandingPage.jsx';
+import PrivacyPage from './PrivacyPage.jsx';
 import ExplorePage from './ExplorePage.jsx';
 import LogoutPage from './LogoutPage.jsx';
-import PrivacyPage from './PrivacyPage.jsx';
 import { refreshAccessToken } from './auth.js';
 import { useLanguage } from './useLanguage.js';
 
@@ -86,10 +85,10 @@ function App() {
       <LanguageSync />
       <Routes>
         <Route path="/" element={<LandingPage />} />
+        <Route path="/privacy" element={<PrivacyPage />} />
         <Route path="/explore" element={<ExplorePage />} />
         <Route path="/record/:ref" element={<ExplorerPlaceholder />} />
         <Route path="/logout" element={<LogoutPage />} />
-        <Route path="/privacy" element={<PrivacyPage />} />
       </Routes>
     </BrowserRouter>
   );
