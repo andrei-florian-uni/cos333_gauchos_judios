@@ -7,6 +7,7 @@
  * HTTPS address from Render's environment settings.
  */
 
+import { authorizedFetch } from './auth.js';
 import { searchParamsFor } from './searchFilters.js';
 
 // The API's address without a trailing slash; empty means the site's own origin.
@@ -37,7 +38,7 @@ const SEARCH_LIMIT = 1000;
  *   does not answer with JSON; an AbortError when `signal` cancels the request.
  */
 export async function searchArchive(query, filters, signal) {
-  // e.g. /api/search?q=Eva&death_from=1920&section=women&limit=1000;
+  // e.g. /api/search?q=Eva&death_from=1920§ion=women&limit=1000;
   // URLSearchParams encodes each value.
   const params = searchParamsFor(query, filters);
   params.set('limit', String(SEARCH_LIMIT));
@@ -119,4 +120,37 @@ export async function getRecord(ref) {
   } catch (err) {
     throw new Error(RECORD_FAILED, { cause: err });
   }
+}
+
+/**
+ * Updates a person's fields as a signed-in admin (A3, A4).
+ *
+ * @param {string} personId The person's UUID.
+ * @param {object} payload The edited person fields.
+ * @returns {Promise<object>} The updated person row from the server.
+ * @throws {Error} With optional `fields` map when validation fails or the server errors.
+ */
+export async function updatePerson(personId, payload) {
+  let response;
+  try {
+    response = await authorizedFetch(`/admin/persons/${encodeURIComponent(personId)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+  } catch (err) {
+    throw new Error('The server did not respond. Your edits are still in the form.', { cause: err });
+  }
+  let data = {};
+  try {
+    data = await response.json();
+  } catch {
+    // Non-JSON error response; handled below.
+  }
+  if (!response.ok) {
+    const error = new Error(data.error || 'Could not save your changes.');
+    if (data.fields) error.fields = data.fields;
+    throw error;
+  }
+  return data.person;
 }

@@ -4,35 +4,21 @@
  * record pane (N8) floating over its left side, so the map stays visible on
  * the right.
  *
- * On arrival the page loads every grave once from /api/map/graves, which
- * draws the map and holds everyone the filters can list. Until a name or a
- * filter is entered, the search panel stays collapsed: the search box, the
- * Filters button and a short note on how to search. Filters alone list
- * everyone who passes them, in cemetery order (sections women, children,
- * men; rows in natural order; stones by number), here in the browser. A name
- * search asks /api/search for every match, best first, filtered by the API.
- * Either list shows PAGE_SIZE people at first, and "Show more" adds PAGE_SIZE
- * at a time.
- *
- * The search lives in the URL (?q=…, plus any filters, such as
- * &death_from=1920&section=women), so a search from the landing page, a shared
- * link and the browser's Back button all show the right list; clearing the
- * name and the filters collapses the panel again.
- *
- * The map and the panels share one selection. Clicking a row, or a grave on
- * the map, loads the grave from /api/graves/<ref> and opens the record pane;
- * the map highlights the graves of a name search's results (or of everyone
- * who passes the filters) and flies to the grave that is open.
+ * When a signed-in admin opens the page, Admin Mode (A1, A3, A4) turns on
+ * automatically, with a "View as a visitor" toggle in the account menu, an
+ * unsaved-changes confirmation modal before navigating away, and a 6-second
+ * confirmation toast after saving.
  */
 
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Spinner, Alert, Form, Button } from 'react-bootstrap';
+import { Spinner, Alert, Form, Button, Modal } from 'react-bootstrap';
 import { getMapGraves, getRecord, searchArchive } from './api.js';
 import CemeteryMap from './CemeteryMap.jsx';
 import FiltersMenu from './FiltersMenu.jsx';
 import RecordPane from './RecordPane.jsx';
 import SiteNav from './SiteNav.jsx';
+import { useAuth } from './useAuth.js';
 import { describeYears } from './recordDates.js';
 import { matchQuality, personNames } from './labels.js';
 import {
@@ -59,9 +45,7 @@ function describeGrave(person) {
 
 /**
  * Lists the people of every grave, in the graves' order, each as a row of the
- * results list: the person's names and years with the grave's reference,
- * section, row, stone and photo. Photo-only stones hold no people, so they
- * add no rows.
+ * results list. Photo-only stones hold no people, so they add no rows.
  *
  * @param {Array<object>} graves The graves from /api/map/graves.
  * @returns {Array<object>} One row per person, in cemetery order.
@@ -104,12 +88,7 @@ function FilterChips({ filters, onRemove }) {
 
 /**
  * The search box, with the Filters button and the chips of the filters in use
- * underneath. It starts from the URL's query; the page gives it a new `key`
- * whenever that query changes (Back, Forward, a new search), so the box always
- * shows the query whose results are listed.
- *
- * Every action here searches for the name currently in the box: pressing
- * Search, applying filters or removing a chip.
+ * underneath.
  *
  * @param {object} props
  * @param {string} props.initialQuery The query in the URL.
@@ -121,11 +100,6 @@ function FilterChips({ filters, onRemove }) {
 function SearchForm({ initialQuery, filters, onSearch }) {
   const [text, setText] = useState(initialQuery);
 
-  /**
-   * Hands the typed query to the page, with the filters unchanged.
-   *
-   * @param {Event} e The form's submit event.
-   */
   const handleSubmit = (e) => {
     e.preventDefault();
     onSearch(text.trim(), filters);
@@ -154,63 +128,53 @@ function SearchForm({ initialQuery, filters, onSearch }) {
 }
 
 /**
- * Renders the search box, the list (the results of the name in the URL, or
- * everyone who passes its filters; none before either is entered) and, once
- * a row or a grave is clicked, the record pane beside it.
+ * Renders the search box, the list and, once a row or a grave is clicked, the
+ * record pane beside it.
  *
  * @returns {JSX.Element} The explore page.
  */
 function ExplorePage() {
+  const { session } = useAuth();
+  const isAdmin = Boolean(session?.user?.is_admin);
+  const [visitorPreview, setVisitorPreview] = useState(false);
+  const adminMode = isAdmin && !visitorPreview;
+
+  // Unsaved admin edits: list of { field, label, before, after } from AdminRecordForm.
+  const [unsavedChanges, setUnsavedChanges] = useState([]);
+  const [pendingAction, setPendingAction] = useState(null);
+  const [saveNotice, setSaveNotice] = useState('');
+  const [editVersion, setEditVersion] = useState(0);
+  const saveActionRef = useRef(null);
+  const hasUnsaved = adminMode && unsavedChanges.length > 0;
+
   const [searchParams, setSearchParams] = useSearchParams();
   const urlQuery = searchParams.get('q') || '';
-  // A new filters object only when the URL's query string changes, so the
-  // search effect below does not run again on every render.
   const urlParams = searchParams.toString();
   const filters = useMemo(() => readFilters(new URLSearchParams(urlParams)), [urlParams]);
   const filtersSet = hasFilters(filters);
-  // The whole search (name and filters) as one string, e.g. "q=Eva&section=women".
   const searchString = searchParamsFor(urlQuery, filters).toString();
 
-  // Everyone in the archive, loaded once from /api/map/graves, as the list's
-  // people and as the map's data. `archiveAttempt` counts the loads asked for,
-  // so "Try again" after a failure loads again; `archive.attempt` is the load
-  // whose outcome it holds.
   const [archiveAttempt, setArchiveAttempt] = useState(0);
   const [archive, setArchive] = useState({ attempt: -1, people: [], mapData: null, error: null });
   const archiveLoading = archive.attempt !== archiveAttempt;
 
-  // `attempt` counts submissions, so that submitting the same search again
-  // (after an error, say) runs the search again.
   const [attempt, setAttempt] = useState(0);
-  // The outcome of the last search that finished, and which search it was.
   const [finished, setFinished] = useState({ key: '', results: [], error: null });
 
-  // The record pane: the selected person merged with their grave, whether it
-  // is loading, and why it could not be loaded.
   const [selectedRecord, setSelectedRecord] = useState(null);
   const [recordLoading, setRecordLoading] = useState(false);
   const [recordError, setRecordError] = useState(null);
-  // The grave selected on the map; set at once on a click, before its record loads.
   const [selectedRef, setSelectedRef] = useState(null);
-  // The record asked for last, as "<ref>|<person id>". A response for any
-  // other record arrived late (the visitor clicked again, or closed the pane)
-  // and is dropped.
   const requestedRecord = useRef(null);
   const paneOpen = Boolean(selectedRecord || recordLoading || recordError);
-  // Whether the record pane shows its additional details (N8). They are shown
-  // at first; a visitor who folds them away with "Show less" keeps them folded
-  // on the next record they open, until they leave the page.
   const [detailsOpen, setDetailsOpen] = useState(true);
-  // The panels floating over the map, so the map can keep clear of them.
   const panelsRef = useRef(null);
 
-  // Only a search with a name runs: the API finds no one without one.
   const searchKey = urlQuery ? `${attempt}:${searchString}` : '';
   const isLoading = searchKey !== '' && finished.key !== searchKey;
   const shown = !isLoading && searchKey !== '' ? finished : { results: [], error: null };
 
-  // Load everyone when the page opens, and again on "Try again". A load still
-  // running when the page closes is cancelled.
+  // Load everyone when the page opens, on "Try again", and after an admin save.
   useEffect(() => {
     const controller = new AbortController();
     getMapGraves(controller.signal)
@@ -225,8 +189,7 @@ function ExplorePage() {
     return () => controller.abort();
   }, [archiveAttempt]);
 
-  // Run the search whenever the query, the filters or the attempt change. A
-  // search that a newer one overtakes is cancelled, so stale results never show.
+  // Run the search whenever the query, the filters or the attempt change.
   useEffect(() => {
     if (!urlQuery) return undefined;
     const controller = new AbortController();
@@ -238,53 +201,82 @@ function ExplorePage() {
     return () => controller.abort();
   }, [urlQuery, filters, searchKey]);
 
-  /**
-   * Closes the record pane and forgets any record still loading.
-   */
-  const closeRecord = () => {
+  // Warn before closing the browser tab when there are unsaved admin edits.
+  useEffect(() => {
+    if (!hasUnsaved) return undefined;
+    const handleBeforeUnload = (e) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [hasUnsaved]);
+
+  // Clear the save confirmation toast after 6 seconds.
+  useEffect(() => {
+    if (!saveNotice) return undefined;
+    const timer = setTimeout(() => setSaveNotice(''), 6000);
+    return () => clearTimeout(timer);
+  }, [saveNotice]);
+
+  const forceCloseRecord = useCallback(() => {
     requestedRecord.current = null;
     setSelectedRecord(null);
     setSelectedRef(null);
     setRecordLoading(false);
     setRecordError(null);
-  };
+    setUnsavedChanges([]);
+  }, []);
 
-  /**
-   * Starts a search. A new search goes into the URL, which runs it; the same
-   * search again leaves the URL alone and counts a new attempt instead.
-   * (Doing both for a new search would run the old one once more first.)
-   * Either way the record pane closes, since its person may not be listed.
-   *
-   * @param {string} query The trimmed query; empty clears the results.
-   * @param {object} newFilters The filters to search with.
-   */
-  const handleSearch = (query, newFilters) => {
-    const next = searchParamsFor(query, newFilters);
-    if (next.toString() === searchString) {
-      setAttempt((count) => count + 1);
+  const guardAction = useCallback((action) => {
+    if (hasUnsaved) {
+      setPendingAction(() => action);
     } else {
-      setSearchParams(next);
+      action();
     }
-    closeRecord();
+  }, [hasUnsaved]);
+
+  const closeRecord = useCallback(() => {
+    guardAction(forceCloseRecord);
+  }, [guardAction, forceCloseRecord]);
+
+  const handleToggleAdminMode = useCallback(() => {
+    guardAction(() => {
+      setUnsavedChanges([]);
+      setVisitorPreview((prev) => !prev);
+    });
+  }, [guardAction]);
+
+  const handlePersonSaved = useCallback((updatedPerson, changes) => {
+    setSelectedRecord((prev) => (prev ? { ...prev, ...updatedPerson, person_id: prev.person_id } : prev));
+    setUnsavedChanges([]);
+    setEditVersion((v) => v + 1);
+    setArchiveAttempt((n) => n + 1);
+    if (urlQuery) setAttempt((n) => n + 1);
+    const summary = changes.slice(0, 2).map((c) => `${c.label}: ${c.before} → ${c.after}`).join(', ');
+    setSaveNotice(summary ? `Saved · ${summary}` : 'Saved');
+  }, [urlQuery]);
+
+  const handleSearch = (query, newFilters) => {
+    guardAction(() => {
+      const next = searchParamsFor(query, newFilters);
+      if (next.toString() === searchString) {
+        setAttempt((count) => count + 1);
+      } else {
+        setSearchParams(next);
+      }
+      forceCloseRecord();
+    });
   };
 
-  /**
-   * Opens the record pane for a grave, from a click on a row or on the map:
-   * loads the grave and picks the person out of it, since a shared stone holds
-   * several people. It only uses state setters and a ref, so it can stay the
-   * same function between renders, which lets the map skip redrawing graves.
-   *
-   * @param {string} ref The grave's reference, e.g. "W-12-4".
-   * @param {?string} personId The person to show, or null for a grave with no
-   *   one named on it (a photo-only record).
-   */
-  const openRecord = useCallback((ref, personId) => {
+  const loadRecord = useCallback((ref, personId) => {
     const key = `${ref}|${personId ?? ''}`;
     if (requestedRecord.current === key) return;
     requestedRecord.current = key;
     setSelectedRef(ref);
     setRecordLoading(true);
     setRecordError(null);
+    setUnsavedChanges([]);
     getRecord(ref)
       .then((graveData) => {
         if (requestedRecord.current !== key) return;
@@ -294,7 +286,6 @@ function ExplorePage() {
       })
       .catch((err) => {
         if (requestedRecord.current !== key) return;
-        // Clear the request too, so that clicking the same grave again retries.
         requestedRecord.current = null;
         setSelectedRecord(null);
         setRecordError(err.message);
@@ -302,12 +293,10 @@ function ExplorePage() {
       });
   }, []);
 
-  // The list: the name search's results, best first, or everyone who passes
-  // the filters, in cemetery order. It opens only once a name or a filter is
-  // entered (N2, N3); until then the panel is collapsed to the search box,
-  // the Filters button and a note on how to search. The archive still loads
-  // at once, for the map. If it fails, the error shows in the collapsed panel
-  // too, with "Try again", since the map has no way to load it again.
+  const openRecord = useCallback((ref, personId) => {
+    guardAction(() => loadRecord(ref, personId));
+  }, [guardAction, loadRecord]);
+
   const isNameSearch = urlQuery !== '';
   const listOpen = isNameSearch || filtersSet;
   const everyoneFiltered = useMemo(
@@ -321,19 +310,10 @@ function ExplorePage() {
   const listError = isNameSearch ? shown.error : archive.error;
   const count = rows.length;
 
-  // How many rows are shown: PAGE_SIZE for each new list, PAGE_SIZE more after
-  // each "Show more". The count belongs to the list it was raised for, so a
-  // new search or a change of filters starts again from PAGE_SIZE.
   const listKey = isNameSearch ? searchKey : `everyone:${searchString}`;
   const [visible, setVisible] = useState({ key: '', count: PAGE_SIZE });
   const visibleCount = visible.key === listKey ? visible.count : PAGE_SIZE;
 
-  // The graves the map highlights, once a name or a filter narrows the list:
-  // • a name search: the rows shown so far, best first. It returns every
-  //   match, weak ones too, and lighting them all would cover most of the
-  //   cemetery; "Show more" lights up the next rows with the list.
-  // • filters alone: everyone who passes, to show where they lie.
-  // With neither, the panel is collapsed and no grave is highlighted.
   const highlight = (isNameSearch || filtersSet) && !listLoading && !listError;
   const highlightedRows = isNameSearch ? rows.slice(0, visibleCount) : rows;
   const highlightKey = highlightedRows.map((person) => person.ref).join(',');
@@ -344,7 +324,7 @@ function ExplorePage() {
 
   return (
     <div className="explore-page">
-      <SiteNav page="explore" />
+      <SiteNav page="explore" adminMode={adminMode} onToggleAdminMode={handleToggleAdminMode} />
 
       <div className="explore-body">
         <CemeteryMap
@@ -356,7 +336,6 @@ function ExplorePage() {
           coveredRef={panelsRef}
         />
 
-        {/* `record-open` lets a phone show the record in place of the search */}
         <div className={`explore-panels${paneOpen ? ' record-open' : ''}`} ref={panelsRef}>
           {/* Search panel (N2, N3) */}
           <section className="explore-panel" aria-label="Search">
@@ -364,10 +343,9 @@ function ExplorePage() {
             <SearchForm key={urlQuery} initialQuery={urlQuery} filters={filters} onSearch={handleSearch} />
 
             <div className="explore-panel-scroll mt-3">
-              {/* The collapsed panel's note on how to search (N2) */}
               {!listOpen && (
                 <p className="explore-help mb-0">
-                  Type your relative&apos;s name (first name, surname or both, in Spanish or
+                  Type your relative's name (first name, surname or both, in Spanish or
                   Hebrew letters) and press Search. Use Filters to narrow the list by year of
                   birth, year of death, or where the grave lies in the cemetery (section and row).
                 </p>
@@ -380,7 +358,6 @@ function ExplorePage() {
                 </div>
               )}
 
-              {/* Error; the full list can be loaded again */}
               {!listLoading && listError && (
                 <Alert variant="danger" className={listOpen ? undefined : 'mt-3 mb-0'}>
                   {listError}
@@ -392,7 +369,6 @@ function ExplorePage() {
                 </Alert>
               )}
 
-              {/* Nobody to list */}
               {!listLoading && !listError && count === 0 && (isNameSearch || filtersSet) && (
                 <Alert variant="info" role="status">
                   {isNameSearch
@@ -427,7 +403,6 @@ function ExplorePage() {
                             onClick={() => openRecord(person.ref, person.person_id)}
                           >
                             <span className="d-flex justify-content-between gap-2">
-                              {/* A stone with only a Hebrew name shows it as the name, right to left */}
                               <span
                                 className="fw-bold"
                                 dir={names.primaryIsHebrew ? 'rtl' : undefined}
@@ -454,7 +429,6 @@ function ExplorePage() {
                     })}
                   </ul>
 
-                  {/* Show more: the next PAGE_SIZE rows of the same list */}
                   {count > visibleCount && (
                     <div className="d-flex justify-content-between align-items-center mt-2 mb-1">
                       <span className="text-muted small">Showing {visibleCount} of {count}</span>
@@ -472,7 +446,7 @@ function ExplorePage() {
             </div>
           </section>
 
-          {/* Record pane (N8): loading, an error, or the selected record */}
+          {/* Record pane (N8 / A3–A4) */}
           {paneOpen && (
             <section className="explore-panel explore-record" aria-label="Record">
               {recordLoading && (
@@ -493,6 +467,11 @@ function ExplorePage() {
                     onClose={closeRecord}
                     detailsOpen={detailsOpen}
                     onToggleDetails={() => setDetailsOpen((open) => !open)}
+                    adminMode={adminMode}
+                    editVersion={editVersion}
+                    onPersonSaved={handlePersonSaved}
+                    onChangesUpdate={setUnsavedChanges}
+                    saveActionRef={saveActionRef}
                   />
                 </div>
               )}
@@ -500,6 +479,61 @@ function ExplorePage() {
           )}
         </div>
       </div>
+
+      {/* Unsaved-changes confirmation modal (wireframe 4.2) */}
+      <Modal show={Boolean(pendingAction)} onHide={() => setPendingAction(null)} centered>
+        <Modal.Header closeButton>
+          <Modal.Title className="h5">You have unsaved changes</Modal.Title>
+        </Modal.Header>
+        <Modal.Body>
+          <p className="mb-2">On this record you changed:</p>
+          <ul className="small bg-light border rounded p-2 ps-4 mb-2">
+            {unsavedChanges.map((change) => (
+              <li key={change.field}>
+                <strong>{change.label}:</strong> {change.before} → {change.after}
+              </li>
+            ))}
+          </ul>
+          <p className="small text-muted mb-0">Save before leaving, or discard your changes.</p>
+        </Modal.Body>
+        <Modal.Footer>
+          <Button
+            variant="link"
+            className="text-danger text-decoration-none me-auto"
+            onClick={() => {
+              const next = pendingAction;
+              setPendingAction(null);
+              setUnsavedChanges([]);
+              next();
+            }}
+          >
+            Discard changes
+          </Button>
+          <Button variant="outline-secondary" size="sm" onClick={() => setPendingAction(null)}>
+            Keep editing
+          </Button>
+          <Button
+            variant="success"
+            size="sm"
+            className="filters-apply"
+            onClick={async () => {
+              const next = pendingAction;
+              const ok = await saveActionRef.current?.save();
+              setPendingAction(null);
+              if (ok && next) next();
+            }}
+          >
+            Save and continue
+          </Button>
+        </Modal.Footer>
+      </Modal>
+
+      {/* 6-second save confirmation notice (wireframe 4.3) */}
+      {saveNotice && (
+        <div className="admin-save-toast" role="status">
+          ✓ {saveNotice}
+        </div>
+      )}
     </div>
   );
 }

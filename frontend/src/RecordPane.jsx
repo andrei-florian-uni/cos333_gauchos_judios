@@ -2,19 +2,9 @@
  * Gravestone Record View (N8): a detail panel showing a person's names, dates,
  * age at death, relatives, and epitaph in Spanish and Hebrew, alongside photos.
  *
- * A band at the top holds the pane's controls (back to the results, Share,
- * close) and the name (the Hebrew one first when the stone carries no Latin
- * name); it stays in view as the record scrolls, so it is always clear whose
- * record is open. Under it come the portrait, the years and the Hebrew date
- * of death, and where the grave is. Every grave uses the same layout, and a
- * field with no value on record reads "Not on record" on a quiet coloured
- * bar. A date worked out rather than carved is shown as a range, with a note
- * saying where it comes from. The additional details are shown at first;
- * "Show less" folds them away and "Show more" brings them back. The grave's
- * photos, from Cloudinary, show as a strip of thumbnails, with the portrait
- * (if any) beside the dates; clicking one opens PhotoLightbox, a full-screen
- * carousel with zoom. A grave with no photos shows a note in their place. The
- * Share button is a placeholder until shared links (N5).
+ * When Admin Mode is active on a documented person record (A3, A4), the
+ * Additional details section switches to AdminRecordForm while keeping the
+ * sticky header, portrait, and photo lightbox intact.
  */
 
 import { useState } from 'react';
@@ -22,6 +12,7 @@ import { Button, Collapse } from 'react-bootstrap';
 import { describeYears, formatHebrewDate, formatPersonDate, hasValue, isDerivedDate } from './recordDates.js';
 import { describeLocation, displayLatinName, personNames } from './labels.js';
 import { thumbnailUrl } from './cloudinary.js';
+import AdminRecordForm from './AdminRecordForm.jsx';
 import PhotoLightbox from './PhotoLightbox.jsx';
 
 /** The note under a derived date, saying where it comes from. */
@@ -69,12 +60,25 @@ function DetailField({ label, value, isHebrew = false, note = null, wide = false
  *   row, stone, photos), merged with the columns of the person selected on it.
  * @param {function(): void} props.onClose Closes the pane and clears the selection.
  * @param {boolean} props.detailsOpen Whether the additional details are shown.
- *   The explore page keeps this, so that the choice carries over from one
- *   record to the next.
  * @param {function(): void} props.onToggleDetails Shows or folds away the details.
+ * @param {boolean} [props.adminMode] Whether admin editing mode is active.
+ * @param {number} [props.editVersion] Incremented after each save to reset form baseline.
+ * @param {function(object, Array<object>): void} [props.onPersonSaved] Called after a save.
+ * @param {function(Array<object>): void} [props.onChangesUpdate] Reports unsaved changes.
+ * @param {object} [props.saveActionRef] Ref populated with `{ save }`.
  * @returns {JSX.Element} The record pane.
  */
-function RecordPane({ record, onClose, detailsOpen, onToggleDetails }) {
+function RecordPane({
+  record,
+  onClose,
+  detailsOpen,
+  onToggleDetails,
+  adminMode = false,
+  editVersion = 0,
+  onPersonSaved = null,
+  onChangesUpdate = null,
+  saveActionRef = null,
+}) {
   // The photo open in the lightbox, as an index into lightboxPhotos, or null when it is shut.
   const [lightboxIndex, setLightboxIndex] = useState(null);
 
@@ -89,21 +93,18 @@ function RecordPane({ record, onClose, detailsOpen, onToggleDetails }) {
     record.death_day_he, record.death_month_he, record.death_year_he,
   );
 
-  // A photo whose public ID names it a portrait (photo names describe the
-  // view: front, text, portrait, ...) fills the portrait slot in the header.
+  // A photo whose public ID names it a portrait fills the portrait slot in the header.
   const portraitPhoto = record.photos.find(
     (photo) => photo.cloudinary_public_id.toLowerCase().includes('portrait'),
   ) ?? null;
 
-  // The strip leaves the portrait out, as it is already in the header; the
-  // lightbox shows every photo, the portrait first.
+  // The strip leaves the portrait out; the lightbox shows every photo, portrait first.
   const stripPhotos = record.photos.filter((photo) => photo !== portraitPhoto);
   const lightboxPhotos = portraitPhoto ? [portraitPhoto, ...stripPhotos] : stripPhotos;
 
   return (
     <div className="record-pane shadow rounded bg-white p-3 d-flex flex-column">
-      {/* The band that stays at the top as the record scrolls (N8): the
-          controls, then the name and the Hebrew name */}
+      {/* The band that stays at the top as the record scrolls (N8) */}
       <div className="record-sticky-head">
         <div className="d-flex justify-content-between align-items-center mb-2">
           <Button variant="link" className="p-0 text-decoration-none text-secondary fw-semibold" onClick={onClose}>
@@ -149,7 +150,7 @@ function RecordPane({ record, onClose, detailsOpen, onToggleDetails }) {
         <div className="flex-grow-1 min-w-0">
           <div className="record-dates">
             {years !== '—' && <span>{years}</span>}
-            {years !== '—' && hebrewDeathDate && <span className="mx-2 text-muted">&middot;</span>}
+            {years !== '—' && hebrewDeathDate && <span className="mx-2 text-muted">·</span>}
             {hebrewDeathDate && <span>{hebrewDeathDate}</span>}
           </div>
           <hr className="my-2" style={{ borderColor: '#d4cbb8' }} />
@@ -161,8 +162,6 @@ function RecordPane({ record, onClose, detailsOpen, onToggleDetails }) {
       {stripPhotos.length > 0 ? (
         <div className="record-photo-strip d-flex gap-2 mb-4 overflow-auto pb-2">
           {stripPhotos.map((photo) => {
-            // The lightbox shows the portrait first, so a photo's place there
-            // can be one ahead of its place in the strip.
             const lightboxPosition = lightboxPhotos.indexOf(photo);
             return (
               <button
@@ -193,46 +192,55 @@ function RecordPane({ record, onClose, detailsOpen, onToggleDetails }) {
         title={names.primary}
       />
 
-      {/* Additional details: shown at first, folded away by "Show less" */}
-      <div className="mt-auto">
-        <div className="d-flex justify-content-between align-items-center mb-3">
-          <h4 className="h6 fw-semibold mb-0">Additional details</h4>
-          <Button
-            variant="link"
-            size="sm"
-            className="record-details-toggle p-0 text-decoration-none fw-semibold"
-            onClick={onToggleDetails}
-            aria-controls="additional-details-collapse"
-            aria-expanded={detailsOpen}
-          >
-            {detailsOpen ? 'Show less' : 'Show more'} <span aria-hidden="true">{detailsOpen ? '▴' : '▾'}</span>
-          </Button>
-        </div>
-
-        <Collapse in={detailsOpen}>
-          <div id="additional-details-collapse" className="pt-3 border-top">
-            {/* Dates and place, then relatives (Latin beside Hebrew), then the epitaph */}
-            <div className="detail-grid mb-3">
-              <DetailField label="Birth date" value={birthDate} note={birthNote} />
-              <DetailField label="Date of death" value={deathDate} note={deathNote} />
-              <DetailField label="Hebrew date of death" value={hebrewDeathDate} />
-              <DetailField label="Age at death" value={record.age_of_death} />
-              <DetailField label="Location" value={location} wide />
-            </div>
-
-            <div className="detail-grid detail-grid-pairs mb-3">
-              <DetailField label="Father's name" value={displayLatinName(record.father_name_es)} />
-              <DetailField label="Father's name (Hebrew)" value={record.father_name_he} isHebrew={true} />
-              <DetailField label="Husband's name" value={displayLatinName(record.husband_name_es)} />
-              <DetailField label="Husband's name (Hebrew)" value={record.husband_name_he} isHebrew={true} />
-              <DetailField label="Maiden name" value={displayLatinName(record.maiden_name_es)} />
-              <DetailField label="Maiden name (Hebrew)" value={record.maiden_name_he} isHebrew={true} />
-            </div>
-
-            <DetailField label="Epitaph (as on the stone, Spanish and Hebrew)" value={record.epitaph} />
+      {/* Admin editing form (A3, A4) or read-only Additional details (N8) */}
+      {adminMode && record.person_id ? (
+        <AdminRecordForm
+          key={`${record.person_id}:${editVersion}`}
+          record={record}
+          onSaved={onPersonSaved}
+          onChangesUpdate={onChangesUpdate}
+          saveActionRef={saveActionRef}
+        />
+      ) : (
+        <div className="mt-auto">
+          <div className="d-flex justify-content-between align-items-center mb-3">
+            <h4 className="h6 fw-semibold mb-0">Additional details</h4>
+            <Button
+              variant="link"
+              size="sm"
+              className="record-details-toggle p-0 text-decoration-none fw-semibold"
+              onClick={onToggleDetails}
+              aria-controls="additional-details-collapse"
+              aria-expanded={detailsOpen}
+            >
+              {detailsOpen ? 'Show less' : 'Show more'} <span aria-hidden="true">{detailsOpen ? '▴' : '▾'}</span>
+            </Button>
           </div>
-        </Collapse>
-      </div>
+
+          <Collapse in={detailsOpen}>
+            <div id="additional-details-collapse" className="pt-3 border-top">
+              <div className="detail-grid mb-3">
+                <DetailField label="Birth date" value={birthDate} note={birthNote} />
+                <DetailField label="Date of death" value={deathDate} note={deathNote} />
+                <DetailField label="Hebrew date of death" value={hebrewDeathDate} />
+                <DetailField label="Age at death" value={record.age_of_death} />
+                <DetailField label="Location" value={location} wide />
+              </div>
+
+              <div className="detail-grid detail-grid-pairs mb-3">
+                <DetailField label="Father's name" value={displayLatinName(record.father_name_es)} />
+                <DetailField label="Father's name (Hebrew)" value={record.father_name_he} isHebrew={true} />
+                <DetailField label="Husband's name" value={displayLatinName(record.husband_name_es)} />
+                <DetailField label="Husband's name (Hebrew)" value={record.husband_name_he} isHebrew={true} />
+                <DetailField label="Maiden name" value={displayLatinName(record.maiden_name_es)} />
+                <DetailField label="Maiden name (Hebrew)" value={record.maiden_name_he} isHebrew={true} />
+              </div>
+
+              <DetailField label="Epitaph (as on the stone, Spanish and Hebrew)" value={record.epitaph} />
+            </div>
+          </Collapse>
+        </div>
+      )}
     </div>
   );
 }
