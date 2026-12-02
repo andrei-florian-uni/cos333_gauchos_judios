@@ -21,8 +21,12 @@ one transaction that first locks the user's row (tributes_db.lock_user):
 • one burning candle per user per person; a candle burns for 30 days from its
   creation and cannot be put out early.
 
-A pebble's message passes the AI Comment Checker's hook (message_check.py)
-when it is placed and when it is edited. Unsubscribing takes two steps (the
+A pebble's message passes the AI Comment Checker (message_check.py) when it
+is placed and when it is edited, before any database lock is taken, as the
+check can take seconds. A refused message is answered 422 (a new pebble is
+then kept as rejected); when Claude gives no verdict the answer is 503 and
+nothing is saved; and five refusals within a day block the user's messages
+for a day (429), without asking Claude. Unsubscribing takes two steps (the
 page reads the GET, the button sends the POST), because mail scanners open
 the links in emails and would otherwise unsubscribe people.
 
@@ -40,10 +44,11 @@ from flask_jwt_extended import get_jwt_identity, jwt_required, verify_jwt_in_req
 
 import auth_db
 import db
+import message_check
 import tributes_db
 import yahrzeit
 from auth import masked_email, private_json
-from message_check import message_passes
+from message_check import CheckerUnavailable, message_passes
 
 # ═════════════════════════════════════════════════════════════════════════════
 # SETTINGS
@@ -55,6 +60,9 @@ MAX_TOKEN_LENGTH   = 100                        # characters; tokens are 43
 RELATIONS = ("child", "grandchild", "great_grandchild", "other_relative", "family_friend",
              "other")
 MESSAGE_REFUSED = "This message cannot be posted. Please change it and try again."
+MESSAGE_UNCHECKED = ("Messages can't be checked right now. Please try again in a few minutes, "
+                     "or place your pebble without a message.")
+MESSAGES_BLOCKED = "Too many messages were refused today. Please try again tomorrow."
 
 logger = logging.getLogger(__name__)
 blueprint = Blueprint("tributes", __name__)
@@ -62,6 +70,18 @@ blueprint = Blueprint("tributes", __name__)
 
 class InvalidTribute(ValueError):
     """A pebble whose relation or message cannot be used; answered with status 400."""
+
+
+class MessagesBlocked(Exception):
+    """The user's messages are blocked after too many refusals; answered with status 429.
+
+    Attributes:
+        until: when the block ends.
+    """
+
+    def __init__(self, until):
+        super().__init__(f"messages blocked until {until}")
+        self.until = until
 
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -138,6 +158,35 @@ def read_pebble() -> tributes_db.PebbleText:
     return tributes_db.PebbleText(relation, message or None)
 
 
+def refuse_if_blocked(conn: psycopg.Connection, user_id: str) -> None:
+    """Stop a request whose user may not write messages for now.
+
+    Raises:
+        MessagesBlocked: too many of the user's messages were refused lately
+            (tributes_db.messages_blocked_until).
+    """
+    until = tributes_db.messages_blocked_until(conn, user_id)
+    if until is not None:
+        raise MessagesBlocked(until)
+
+
+def message_verdict(text: tributes_db.PebbleText) -> bool:
+    """Ask the AI Comment Checker whether a pebble's message may be published.
+
+    Call it with no database connection open: the check can take seconds.
+
+    Returns:
+        True when the pebble has no message or its message passes, False
+        when the message is refused.
+
+    Raises:
+        CheckerUnavailable: Claude gave no verdict (message_check.py).
+    """
+    if text.message is None:
+        return True
+    return message_passes(text.message, text.relation)
+
+
 def pebble_json(pebble: dict, author_name: str, mine: bool) -> dict:
     """Return what the record shows of a pebble.
 
@@ -203,6 +252,18 @@ def bad_tribute(error: InvalidTribute):
     return jsonify({"error": str(error)}), 400
 
 
+@blueprint.errorhandler(MessagesBlocked)
+def messages_blocked(error: MessagesBlocked):
+    """Answer a blocked user with status 429 and when the block ends."""
+    return jsonify({"error": MESSAGES_BLOCKED, "blocked_until": iso(error.until)}), 429
+
+
+@blueprint.errorhandler(CheckerUnavailable)
+def message_unchecked(_error: CheckerUnavailable):
+    """Answer a message Claude gave no verdict on with status 503; nothing was saved."""
+    return jsonify({"error": MESSAGE_UNCHECKED}), 503
+
+
 @blueprint.get("/api/persons/<uuid:person_id>/tributes")
 def get_tributes(person_id: UUID):
     """GET /api/persons/<id>/tributes: what a person's record shows beside the photos.
@@ -244,12 +305,20 @@ def get_tributes(person_id: UUID):
 def place_pebble(person_id: UUID):
     """POST /api/persons/<id>/pebbles: place a pebble on a person's record.
 
+    The message is checked first, with no lock held, and the 30-day rule
+    and the save then follow in one short transaction.
+
     Returns:
         201 with the pebble (see pebble_json); 409 with `next_pebble_at` when
         the user placed one there in the last 30 days; 422 when the message is
-        refused, the pebble then being kept as rejected.
+        refused, the pebble then being kept as rejected; 429 while the user's
+        messages are blocked; 503 when Claude gives no verdict.
     """
     text = read_pebble()
+    if text.message is not None:
+        with db.connect() as conn:
+            refuse_if_blocked(conn, get_jwt_identity())
+    passes = message_verdict(text)
     with db.connect() as conn:
         user = tributes_db.lock_user(conn, get_jwt_identity())
         if user is None:
@@ -260,7 +329,7 @@ def place_pebble(person_id: UUID):
         if last is not None:
             return jsonify({"error": "You placed a pebble here in the last 30 days.",
                             "next_pebble_at": iso(last + tributes_db.PEBBLE_INTERVAL)}), 409
-        if text.message is not None and not message_passes(text.message):
+        if not passes:
             tributes_db.add_pebble(conn, person_id, user["id"], text, status="rejected")
             return jsonify({"error": MESSAGE_REFUSED}), 422
         pebble = tributes_db.add_pebble(conn, person_id, user["id"], text)
@@ -276,15 +345,23 @@ def change_pebble(pebble_id: UUID):
 
     Returns:
         The pebble (see pebble_json); 404 when it is not the user's or no
-        longer shown; 422 when the new message is refused, nothing changing.
+        longer shown; 422 when the new message is refused, nothing changing;
+        429 while the user's messages are blocked; 503 when Claude gives no
+        verdict.
     """
     text = read_pebble()
-    if text.message is not None and not message_passes(text.message):
-        return jsonify({"error": MESSAGE_REFUSED}), 422
     user_id = get_jwt_identity()
     with db.connect() as conn:
         user = auth_db.get_user(conn, user_id)
         if user is None or not tributes_db.own_pebble_exists(conn, pebble_id, user_id):
+            return not_found("pebble")
+        if text.message is not None:
+            refuse_if_blocked(conn, user_id)
+    if not message_verdict(text):
+        return jsonify({"error": MESSAGE_REFUSED}), 422
+    with db.connect() as conn:
+        # Checked again: the pebble may have been deleted or removed meanwhile.
+        if not tributes_db.own_pebble_exists(conn, pebble_id, user_id):
             return not_found("pebble")
         pebble = tributes_db.edit_pebble(conn, pebble_id, text)
     return jsonify(pebble_json(pebble, user["display_name"], True))
@@ -405,6 +482,7 @@ def unsubscribe(token: str):
 def init_tributes(application: Flask) -> None:
     """Add the routes to the application, answering 503 while the tables are missing.
 
+    Also records in MESSAGE_CHECK whether the AI Comment Checker has its key.
     Call it after auth.init_auth, which sets SIGN_IN.
     """
     try:
@@ -417,4 +495,8 @@ def init_tributes(application: Flask) -> None:
         logger.warning("Pebbles, candles and reminders are off: "
                        "run python backend/tributes_db.py to create their tables")
     application.config["TRIBUTES"] = ready
+    application.config["MESSAGE_CHECK"] = message_check.is_configured()
+    if ready and not application.config["MESSAGE_CHECK"]:
+        logger.warning("Pebble messages are refused (503) until %s is set; "
+                       "pebbles without a message still work", message_check.KEY_SETTING)
     application.register_blueprint(blueprint)
