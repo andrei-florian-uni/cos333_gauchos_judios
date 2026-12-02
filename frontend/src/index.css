@@ -1782,3 +1782,40 @@ button.record-portrait:focus-visible,
   font-size: 0.9rem;
   box-shadow: 0 0.5rem 1.25rem rgba(0, 0, 0, 0.25);
 }
+
+/* ── Bot check (turnstile.js) ───────────────────────────────────────────────
+   The holder of Cloudflare's Turnstile widget. It stays empty and unseen
+   unless Cloudflare asks the visitor to tick a box; it then shows inside the
+   open dialog, or else at the bottom of the screen, above everything. */
+.bot-check {
+  position: fixed;
+  bottom: 1rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2000;
+  max-width: calc(100vw - 2rem);
+}
+
+.bot-check.in-dialog {
+  position: static;
+  transform: none;
+  margin: 0 1rem 1rem;
+}
+
+.bot-check-caption {
+  display: none;
+  margin: 0 0 0.5rem;
+  font-size: 0.875rem;
+}
+
+.bot-check.is-visible {
+  padding: 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--bs-body-bg, #fff);
+  box-shadow: 0 0.25rem 1rem rgba(0, 0, 0, 0.2);
+}
+
+.bot-check.is-visible .bot-check-caption {
+  display: block;
+}
+

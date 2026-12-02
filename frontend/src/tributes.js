@@ -6,7 +6,10 @@
  * Reading a record's tributes is public; a signed-in visitor's request also
  * carries their access token, so the answer says what they have done there.
  * Every write goes through `authorizedFetch` (auth.js), which renews an
- * expired access token and asks once more.
+ * expired access token and asks once more. The writes that add or change
+ * content also carry a one-time Cloudflare Turnstile token (turnstile.js),
+ * which the API checks for bots; the API checks the access token first, so
+ * the retry after a renewal can reuse it.
  *
  * Failures are TributeErrors named by a code (the API's `code`, e.g.
  * 'pebble_limit', or one of this module's), which `tributeErrorText` writes
@@ -18,6 +21,7 @@ import { API_URL, errorText } from './api.js';
 import { authorizedFetch, getAuthState } from './auth.js';
 import { dateLocale } from './language.js';
 import { formatHebrewDate } from './recordDates.js';
+import { TOKEN_HEADER, getBotToken } from './turnstile.js';
 
 /**
  * The relations a pebble's author can choose, in the order offered, as the
@@ -34,6 +38,8 @@ export const MAX_MESSAGE_LENGTH = 500;
 const LOAD_FAILED = 'tributes_load_failed';
 const REQUEST_FAILED = 'request_failed';
 const SIGN_IN_AGAIN = 'sign_in_again';
+// No Turnstile token could be had; the API's own refusal has the same code.
+const BOT_CHECK_FAILED = 'bot_check_failed';
 
 /** An answer from the API that is not a success, with its code and data. */
 export class TributeError extends Error {
@@ -90,15 +96,26 @@ async function readJson(response) {
  * @param {string} path The API path, e.g. "/api/persons/<id>/candles".
  * @param {string} method 'POST', 'PATCH' or 'DELETE'.
  * @param {?object} [body] The JSON body, if any.
+ * @param {?string} [botAction] For a write the API checks for bots, what it
+ *   is ('pebble', 'candle', 'reminder'); a Turnstile token is then sent with it.
  * @returns {Promise<?object>} The answer's JSON (null for 204).
- * @throws {TributeError} When the API cannot be reached or refuses the request;
- *   its code is the API's when there is one.
+ * @throws {TributeError} When no Turnstile token can be had, or the API cannot
+ *   be reached or refuses the request; its code is the API's when there is one.
  */
-async function send(path, method, body = null) {
-  const options = { method };
+async function send(path, method, body = null, botAction = null) {
+  const options = { method, headers: {} };
   if (body !== null) {
-    options.headers = { 'Content-Type': 'application/json' };
+    options.headers['Content-Type'] = 'application/json';
     options.body = JSON.stringify(body);
+  }
+  if (botAction) {
+    let token;
+    try {
+      token = await getBotToken(botAction);
+    } catch {
+      throw new TributeError(BOT_CHECK_FAILED, 0);
+    }
+    if (token) options.headers[TOKEN_HEADER] = token;
   }
   let response;
   try {
@@ -153,7 +170,7 @@ export async function getTributes(personId, signal) {
  *   422 when the message is refused.
  */
 export function placePebble(personId, pebble) {
-  return send(`/api/persons/${encodeURIComponent(personId)}/pebbles`, 'POST', pebble);
+  return send(`/api/persons/${encodeURIComponent(personId)}/pebbles`, 'POST', pebble, 'pebble');
 }
 
 /**
@@ -164,7 +181,7 @@ export function placePebble(personId, pebble) {
  * @returns {Promise<object>} The pebble.
  */
 export function editPebble(pebbleId, pebble) {
-  return send(`/api/pebbles/${encodeURIComponent(pebbleId)}`, 'PATCH', pebble);
+  return send(`/api/pebbles/${encodeURIComponent(pebbleId)}`, 'PATCH', pebble, 'pebble');
 }
 
 /**
@@ -199,7 +216,7 @@ export function removePebbleAsAdmin(pebbleId) {
  * @throws {TributeError} 409 with data.burns_until while one is burning.
  */
 export function lightCandle(personId) {
-  return send(`/api/persons/${encodeURIComponent(personId)}/candles`, 'POST');
+  return send(`/api/persons/${encodeURIComponent(personId)}/candles`, 'POST', null, 'candle');
 }
 
 /**
@@ -209,7 +226,7 @@ export function lightCandle(personId) {
  * @returns {Promise<{subscribed: boolean, email: string}>} The masked address they go to.
  */
 export function startReminders(personId) {
-  return send(`/api/persons/${encodeURIComponent(personId)}/subscription`, 'POST');
+  return send(`/api/persons/${encodeURIComponent(personId)}/subscription`, 'POST', null, 'reminder');
 }
 
 /**
