@@ -161,7 +161,7 @@
   },
   "privacy": {
     "heading": "Privacidad",
-    "updated": "Última actualización: 30 de noviembre de 2026",
+    "updated": "Última actualización: 1 de diciembre de 2026",
     "intro": "Los Gauchos Judíos es un archivo público del cementerio judío de Colonia Lucienville, creado por un equipo de estudiantes de la Universidad de Princeton. En esta página te contamos qué datos recibe el sitio sobre quienes lo visitan y qué hace con ellos.",
     "sections": {
       "visiting": {
@@ -182,8 +182,19 @@
       },
       "use": {
         "heading": "Cómo usamos tus datos",
-        "p1": "Los usamos solamente para reconocerte cuando iniciás sesión y para mostrarte tu nombre. Las demás personas que visitan el sitio no pueden verlos.",
+        "p1": "Los usamos para reconocerte cuando iniciás sesión, para mostrarte tu nombre, para mostrar tu nombre de pila junto a las piedritas y velas que dejás, y para enviarte los recordatorios que pidas. Si tu cuenta no tiene nombre de pila, se muestra tu nombre completo. Las demás personas que visitan el sitio nunca ven tu dirección de correo.",
         "p2": "No los vendemos, no los usamos para publicidad y no te enviamos correos promocionales."
+      },
+      "tributes": {
+        "heading": "Piedritas, velas y recordatorios",
+        "p1": "Son opcionales y tenés que iniciar sesión para usarlos. Guardamos:",
+        "items": {
+          "pebbles": "cada piedrita, con tu relación con la persona y tu mensaje, si los indicás, y cuándo la dejaste o la editaste",
+          "candles": "cada vela y cuándo la encendiste",
+          "reminders": "las personas cuyos recordatorios de yahrzeit pediste"
+        },
+        "p2": "Las piedritas son públicas: cualquiera puede leer tu nombre de pila, tu relación con la persona y tu mensaje. Mientras una vela está encendida (30 días), cualquiera puede ver que la encendiste vos. Si no publicamos un mensaje, lo guardamos pero no lo mostramos, y lo mismo pasa con una piedrita que los administradores del sitio quitan por ser dañina o inapropiada. Por favor, no escribas en un mensaje datos privados tuyos ni de otras personas.",
+        "p3": "Podés editar o eliminar tus propias piedritas en el registro. Cada correo de recordatorio incluye un enlace para dejar de recibir esos recordatorios, y también podés cancelarlos en el registro."
       },
       "browser": {
         "heading": "Qué se guarda en tu navegador",
@@ -197,12 +208,13 @@
           "google": "Google, para iniciar sesión",
           "render": "Render, que aloja el sitio y su servidor",
           "neon": "Neon, que aloja la base de datos",
-          "cloudinary": "Cloudinary, que envía las fotografías de las lápidas a tu navegador"
+          "cloudinary": "Cloudinary, que envía las fotografías de las lápidas a tu navegador",
+          "resend": "Resend, que envía los correos de recordatorio"
         }
       },
       "choices": {
         "heading": "Conservar y eliminar tus datos",
-        "p1": "Conservamos los datos de tu cuenta hasta que nos pidas que los eliminemos. Para saber qué datos tuyos tenemos, corregirlos o pedir que los eliminemos, escribinos desde la dirección de correo con la que iniciaste sesión.",
+        "p1": "Conservamos los datos de tu cuenta, y lo que dejás y pedís en los registros, hasta que lo elimines o nos pidas que lo eliminemos. Una vela queda en nuestra base de datos después de apagarse. Para saber qué datos tuyos tenemos, corregirlos o pedir que los eliminemos, escribinos desde la dirección de correo con la que iniciaste sesión. Si eliminamos tu cuenta, también se eliminan tus piedritas, velas y recordatorios.",
         "p2": "Cerrar la sesión en el sitio no cierra tu sesión de Google. Podés retirar el acceso del sitio en la configuración de tu cuenta de Google, pero eso por sí solo no elimina los datos que tenemos."
       },
       "archive": {

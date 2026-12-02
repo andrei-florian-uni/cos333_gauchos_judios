@@ -16,7 +16,9 @@ does with `gunicorn app:app`. Settings come from the environment, or from
                    defaults to Vite's development server, http://localhost:5173
 
 Google sign-in has settings of its own, listed in `auth.py`; without them the
-archive works and sign-in is off.
+archive works and sign-in is off. Pebbles, candles and yahrzeit reminders
+(`tributes.py`) need their tables, which `python backend/tributes_db.py`
+creates; without them the archive works and those routes answer 503.
 """
 import logging
 import os
@@ -27,8 +29,10 @@ from flask import Flask, current_app, jsonify, request
 from flask_cors import CORS
 
 import db
+from admin import blueprint as admin_blueprint
 from auth import init_auth
-from search import DEFAULT_LIMIT, SearchIndex, load_encoder, read_dictionary
+from search import DEFAULT_LIMIT, E1Encoder, SearchIndex, load_encoder, read_dictionary
+from tributes import init_tributes
 
 # ═════════════════════════════════════════════════════════════════════════════
 # SETTINGS
@@ -48,8 +52,13 @@ class InvalidParameter(ValueError):
     """A request whose parameters cannot be used; answered with status 400."""
 
 
-def load_archive() -> tuple[SearchIndex, list[dict], dict | None]:
+def load_archive(
+    encoder: E1Encoder | None = None,
+) -> tuple[SearchIndex, list[dict], dict | None]:
     """Read the archive from the database: build the search index and list the graves.
+
+    Args:
+        encoder: an already-loaded E1 encoder to reuse, or None to load from disk.
 
     Returns:
         The search index; every grave in cemetery order as `/api/map/graves`
@@ -61,7 +70,7 @@ def load_archive() -> tuple[SearchIndex, list[dict], dict | None]:
         vectors = db.fetch_name_vectors(conn)
         graves = db.fetch_map_graves(conn)
         image = db.fetch_cemetery_image(conn)
-    index = SearchIndex(persons, read_dictionary(), load_encoder(), vectors)
+    index = SearchIndex(persons, read_dictionary(), encoder or load_encoder(), vectors)
     logger.info("Archive read: %d persons, %d spellings, %d graves",
                 len(persons), len(index.spellings.displays), len(graves))
     return index, graves, image
@@ -213,11 +222,12 @@ def grave_route(ref):
 
 
 def health_route():
-    """GET /health: whether the service is up, how many people it can search, and
-    whether visitors can sign in."""
+    """GET /health: whether the service is up, how many people it can search,
+    whether visitors can sign in, and whether pebbles, candles and reminders work."""
     return jsonify({"status": "ok",
                     "persons": len(current_app.config["SEARCH_INDEX"].persons),
-                    "sign_in": current_app.config["SIGN_IN"]})
+                    "sign_in": current_app.config["SIGN_IN"],
+                    "tributes": current_app.config["TRIBUTES"]})
 
 
 def bad_request(error: InvalidParameter):
@@ -259,7 +269,19 @@ def create_app(search_index: SearchIndex | None = None,
     application.add_url_rule("/api/map/graves", view_func=map_graves_route, methods=["GET"])
     application.add_url_rule("/api/graves/<ref>", view_func=grave_route, methods=["GET"])
     application.add_url_rule("/health", view_func=health_route, methods=["GET"])
+
+    def reload_archive() -> None:
+        """Reload the search index and map graves after an admin edit, reusing E1."""
+        encoder = application.config["SEARCH_INDEX"].encoder
+        idx, graves, image = load_archive(encoder=encoder)
+        application.config["SEARCH_INDEX"] = idx
+        application.config["MAP_GRAVES"] = graves
+        application.config["MAP_IMAGE"] = image
+
+    application.config["RELOAD_ARCHIVE"] = reload_archive
     init_auth(application)
+    init_tributes(application)
+    application.register_blueprint(admin_blueprint)
     application.register_error_handler(InvalidParameter, bad_request)
     application.register_error_handler(500, server_error)
     return application

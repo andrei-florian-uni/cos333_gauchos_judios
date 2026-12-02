@@ -23,17 +23,31 @@
  * the map, loads the grave from /api/graves/<ref> and opens the record pane;
  * the map highlights the graves of a name search's results (or of everyone
  * who passes the filters) and flies to the grave that is open.
+ *
+ * The record that is open is in the URL too (N5): the page is also served at
+ * /record/<ref> (see recordLinks.js), with the person in ?person= on a shared
+ * stone and the search in the rest of the query. Opening a record replaces
+ * the address with its own, and closing it goes back to /explore, without
+ * adding to the browser's history; arriving at a record's address (a shared
+ * link, a reminder email, a return from signing in) opens that record.
+ *
+ * A signed-in admin sees the page in admin mode (A1, A3, A4), with "View as a
+ * visitor" in the account menu. Anything that would leave a record with
+ * unsaved changes, the browser's Back button included, first asks whether to
+ * save or discard them; after a save a notice shows for NOTICE_TIME.
  */
 
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { Spinner, Alert, Form, Button } from 'react-bootstrap';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Spinner, Alert, Form, Button, Modal } from 'react-bootstrap';
 import { getMapGraves, getRecord, searchArchive } from './api.js';
 import CemeteryMap from './CemeteryMap.jsx';
 import FiltersMenu from './FiltersMenu.jsx';
 import RecordPane from './RecordPane.jsx';
 import SiteNav from './SiteNav.jsx';
+import { useAuth } from './useAuth.js';
 import { describeYears } from './recordDates.js';
+import { PERSON_PARAM, recordPath } from './recordLinks.js';
 import { matchQuality, personNames } from './labels.js';
 import {
   NO_FILTERS, clearFilters, describeFilters, hasFilters, passesFilters, readFilters,
@@ -42,6 +56,9 @@ import {
 
 /** How many people a list shows at first, and how many more each "Show more" adds. */
 const PAGE_SIZE = 50;
+
+/** How long the notice after an admin's save shows, in milliseconds. */
+const NOTICE_TIME = 6000;
 
 /** No graves to highlight; one Set for good, so the map is not told of a change. */
 const NO_MATCHES = new Set();
@@ -161,11 +178,33 @@ function SearchForm({ initialQuery, filters, onSearch }) {
  * @returns {JSX.Element} The explore page.
  */
 function ExplorePage() {
-  const [searchParams, setSearchParams] = useSearchParams();
+  // Admin mode (A1): on for a signed-in admin, until they view as a visitor.
+  const { session } = useAuth();
+  const [visitorPreview, setVisitorPreview] = useState(false);
+  const adminMode = Boolean(session?.user?.is_admin) && !visitorPreview;
+  // The open form's unsaved changes ({ field, label, before, after }), and what
+  // the admin was about to do when asked about them.
+  const [unsavedChanges, setUnsavedChanges] = useState([]);
+  const [pendingAction, setPendingAction] = useState(null);
+  const hasUnsaved = adminMode && unsavedChanges.length > 0;
+  const [saveNotice, setSaveNotice] = useState('');
+  // Goes up after each save, so that the form starts from the saved record.
+  const [editVersion, setEditVersion] = useState(0);
+  // Filled by the form with { save }, for the question's "Save and continue".
+  const saveActionRef = useRef(null);
+
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  // The record in the URL (/record/<ref>?person=<id>), if any.
+  const { ref: urlRef = null } = useParams();
+  const urlPerson = searchParams.get(PERSON_PARAM);
   const urlQuery = searchParams.get('q') || '';
-  // A new filters object only when the URL's query string changes, so the
-  // search effect below does not run again on every render.
-  const urlParams = searchParams.toString();
+  // A new filters object only when the URL's search changes (the person is
+  // not part of it), so the search effect below does not run again on every
+  // render or when a record opens.
+  const searchOnly = new URLSearchParams(searchParams);
+  searchOnly.delete(PERSON_PARAM);
+  const urlParams = searchOnly.toString();
   const filters = useMemo(() => readFilters(new URLSearchParams(urlParams)), [urlParams]);
   const filtersSet = hasFilters(filters);
   // The whole search (name and filters) as one string, e.g. "q=Eva&section=women".
@@ -203,13 +242,23 @@ function ExplorePage() {
   const [detailsOpen, setDetailsOpen] = useState(true);
   // The panels floating over the map, so the map can keep clear of them.
   const panelsRef = useRef(null);
+  // The address of the record shown, to go back to it when the admin leaves it
+  // with the Back button and has unsaved changes.
+  const recordAddress = useRef('/explore');
+  // Values of the latest render, for loadRecord and the effect that follows
+  // the address, which must not run again when only these change.
+  const latest = useRef({ searchString, navigate, hasUnsaved });
+  useEffect(() => {
+    latest.current = { searchString, navigate, hasUnsaved };
+  }, [searchString, navigate, hasUnsaved]);
 
   // Only a search with a name runs: the API finds no one without one.
   const searchKey = urlQuery ? `${attempt}:${searchString}` : '';
   const isLoading = searchKey !== '' && finished.key !== searchKey;
   const shown = !isLoading && searchKey !== '' ? finished : { results: [], error: null };
 
-  // Load everyone when the page opens, and again on "Try again". A load still
+  // Load everyone when the page opens, on "Try again" and after an admin's
+  // save, which may change the names and years listed. A load still
   // running when the page closes is cancelled.
   useEffect(() => {
     const controller = new AbortController();
@@ -238,15 +287,85 @@ function ExplorePage() {
     return () => controller.abort();
   }, [urlQuery, filters, searchKey]);
 
+  // The browser itself asks before the tab is closed with unsaved changes.
+  useEffect(() => {
+    if (!hasUnsaved) return undefined;
+    const askFirst = (event) => event.preventDefault();
+    window.addEventListener('beforeunload', askFirst);
+    return () => window.removeEventListener('beforeunload', askFirst);
+  }, [hasUnsaved]);
+
+  // Put the notice of a save away after a while.
+  useEffect(() => {
+    if (!saveNotice) return undefined;
+    const timer = window.setTimeout(() => setSaveNotice(''), NOTICE_TIME);
+    return () => window.clearTimeout(timer);
+  }, [saveNotice]);
+
   /**
-   * Closes the record pane and forgets any record still loading.
+   * Does something that leaves the open record: at once or, while it has
+   * unsaved changes, once the admin has saved or discarded them.
+   *
+   * @param {function(): void} action What to do.
    */
-  const closeRecord = () => {
+  const guardAction = useCallback((action) => {
+    if (hasUnsaved) setPendingAction(() => action);
+    else action();
+  }, [hasUnsaved]);
+
+  /**
+   * Empties the record pane and forgets any record still loading, leaving
+   * the URL alone. It only uses state setters and a ref, so it can stay the
+   * same function between renders.
+   */
+  const forgetRecord = useCallback(() => {
     requestedRecord.current = null;
     setSelectedRecord(null);
     setSelectedRef(null);
     setRecordLoading(false);
     setRecordError(null);
+    setUnsavedChanges([]);
+  }, []);
+
+  /**
+   * Closes the record pane; the address goes back from the record's to
+   * /explore with the same search, replacing the history entry.
+   *
+   * @param {boolean} [updateUrl] False when the caller sets the address itself.
+   */
+  const leaveRecord = (updateUrl = true) => {
+    forgetRecord();
+    if (updateUrl && urlRef) {
+      navigate(searchString ? `/explore?${searchString}` : '/explore', { replace: true });
+    }
+  };
+
+  /** Closes the record pane, for its close buttons. */
+  const closeRecord = () => guardAction(() => leaveRecord());
+
+  /** Switches between admin mode and the visitor's view. */
+  const toggleAdminMode = () => guardAction(() => {
+    setUnsavedChanges([]);
+    setVisitorPreview((preview) => !preview);
+  });
+
+  /**
+   * Shows a record as just saved, and loads the lists again.
+   *
+   * @param {object} person The saved person row.
+   * @param {Array<object>} changes What was changed ({ label, before, after }).
+   */
+  const handlePersonSaved = (person, changes) => {
+    setSelectedRecord((record) => (
+      record ? { ...record, ...person, person_id: record.person_id } : record
+    ));
+    setUnsavedChanges([]);
+    setEditVersion((version) => version + 1);
+    setArchiveAttempt((count) => count + 1);
+    if (urlQuery) setAttempt((count) => count + 1);
+    const summary = changes.slice(0, 2)
+      .map((change) => `${change.label}: ${change.before} → ${change.after}`).join(', ');
+    setSaveNotice(summary ? `Saved · ${summary}` : 'Saved');
   };
 
   /**
@@ -258,39 +377,50 @@ function ExplorePage() {
    * @param {string} query The trimmed query; empty clears the results.
    * @param {object} newFilters The filters to search with.
    */
-  const handleSearch = (query, newFilters) => {
-    const next = searchParamsFor(query, newFilters);
-    if (next.toString() === searchString) {
+  const handleSearch = (query, newFilters) => guardAction(() => {
+    const next = searchParamsFor(query, newFilters).toString();
+    if (next === searchString) {
       setAttempt((count) => count + 1);
+      leaveRecord();
     } else {
-      setSearchParams(next);
+      leaveRecord(false);
+      navigate(next ? `/explore?${next}` : '/explore');
     }
-    closeRecord();
-  };
+  });
 
   /**
-   * Opens the record pane for a grave, from a click on a row or on the map:
+   * Opens the record pane for a grave, without asking about unsaved changes:
    * loads the grave and picks the person out of it, since a shared stone holds
-   * several people. It only uses state setters and a ref, so it can stay the
-   * same function between renders, which lets the map skip redrawing graves.
+   * several people. It only uses state setters and refs, so it can stay the
+   * same function between renders.
+   *
+   * Once loaded, the address becomes the record's (see recordLinks.js).
    *
    * @param {string} ref The grave's reference, e.g. "W-12-4".
-   * @param {?string} personId The person to show, or null for a grave with no
-   *   one named on it (a photo-only record).
+   * @param {?string} personId The person to show; null (or someone not on
+   *   the stone) shows the stone's first person, or nobody on a photo-only
+   *   record.
    */
-  const openRecord = useCallback((ref, personId) => {
+  const loadRecord = useCallback((ref, personId) => {
     const key = `${ref}|${personId ?? ''}`;
     if (requestedRecord.current === key) return;
     requestedRecord.current = key;
     setSelectedRef(ref);
     setRecordLoading(true);
     setRecordError(null);
+    setUnsavedChanges([]);
     getRecord(ref)
       .then((graveData) => {
         if (requestedRecord.current !== key) return;
-        const fullPersonData = graveData.persons.find((p) => p.id === personId) || {};
-        setSelectedRecord({ ...graveData, ...fullPersonData, person_id: personId });
+        const person = graveData.persons.find((p) => p.id === personId) ?? graveData.persons[0] ?? null;
+        const shownId = person?.id ?? null;
+        // The key of what is shown, which the URL will name.
+        requestedRecord.current = `${ref}|${shownId ?? ''}`;
+        setSelectedRecord({ ...graveData, ...(person ?? {}), person_id: shownId });
         setRecordLoading(false);
+        const { searchString: search, navigate: go } = latest.current;
+        recordAddress.current = recordPath(ref, shownId, graveData.persons.length > 1, search);
+        go(recordAddress.current, { replace: true });
       })
       .catch((err) => {
         if (requestedRecord.current !== key) return;
@@ -301,6 +431,42 @@ function ExplorePage() {
         setRecordLoading(false);
       });
   }, []);
+
+  /**
+   * Opens a record from a click on a row or on the map. It stays the same
+   * function while the unsaved changes stay none or some, which lets the map
+   * skip redrawing graves. Clicking the record already open does nothing.
+   *
+   * @param {string} ref The grave's reference.
+   * @param {?string} personId The person to show (see loadRecord).
+   */
+  const openRecord = useCallback((ref, personId) => {
+    if (requestedRecord.current === `${ref}|${personId ?? ''}`) return;
+    guardAction(() => loadRecord(ref, personId));
+  }, [guardAction, loadRecord]);
+
+  // Follow the address: a record's address that is not the record asked for
+  // (on arrival, or after Back or Forward) opens it, and an address without a
+  // record closes the pane. Opening a record sets the address to the record
+  // asked for, so this does nothing then. When Back or Forward leave a record
+  // with unsaved changes, its address is put back until the admin answers.
+  useEffect(() => {
+    const [ref, person] = (requestedRecord.current ?? '|').split('|');
+    const isShown = urlRef
+      ? ref === urlRef && (!urlPerson || urlPerson === person)
+      : requestedRecord.current === null;
+    if (isShown) return;
+    const { hasUnsaved: mustAsk, navigate: go } = latest.current;
+    if (mustAsk) {
+      const target = window.location.pathname + window.location.search;
+      go(recordAddress.current, { replace: true });
+      setPendingAction(() => () => go(target, { replace: true }));
+    } else if (urlRef) {
+      loadRecord(urlRef, urlPerson);
+    } else {
+      forgetRecord();
+    }
+  }, [urlRef, urlPerson, loadRecord, forgetRecord]);
 
   // The list: the name search's results, best first, or everyone who passes
   // the filters, in cemetery order. It opens only once a name or a filter is
@@ -344,7 +510,7 @@ function ExplorePage() {
 
   return (
     <div className="explore-page">
-      <SiteNav page="explore" />
+      <SiteNav page="explore" adminMode={adminMode} onToggleAdminMode={toggleAdminMode} />
 
       <div className="explore-body">
         <CemeteryMap
@@ -482,7 +648,7 @@ function ExplorePage() {
                 </div>
               )}
               {!recordLoading && recordError && (
-                <Alert variant="danger" dismissible onClose={closeRecord}>
+                <Alert variant="danger" dismissible onClose={() => closeRecord()}>
                   {recordError}
                 </Alert>
               )}
@@ -490,9 +656,14 @@ function ExplorePage() {
                 <div className="explore-panel-scroll">
                   <RecordPane
                     record={selectedRecord}
-                    onClose={closeRecord}
+                    onClose={() => closeRecord()}
                     detailsOpen={detailsOpen}
                     onToggleDetails={() => setDetailsOpen((open) => !open)}
+                    adminMode={adminMode}
+                    editVersion={editVersion}
+                    onPersonSaved={handlePersonSaved}
+                    onChangesUpdate={setUnsavedChanges}
+                    saveActionRef={saveActionRef}
                   />
                 </div>
               )}
@@ -500,6 +671,55 @@ function ExplorePage() {
           )}
         </div>
       </div>
+
+      {/* The question before leaving unsaved changes (wireframe 4.2) */}
+      <Modal show={Boolean(pendingAction)} onHide={() => setPendingAction(null)} centered>
+        <Modal.Header closeButton>
+          <Modal.Title className="h5">You have unsaved changes</Modal.Title>
+        </Modal.Header>
+        <Modal.Body>
+          <p className="mb-2">On this record you changed:</p>
+          <ul className="small bg-light border rounded p-2 ps-4 mb-2">
+            {unsavedChanges.map((change) => (
+              <li key={change.field}>
+                <strong>{change.label}:</strong> {change.before} → {change.after}
+              </li>
+            ))}
+          </ul>
+          <p className="small text-muted mb-0">Save before leaving, or discard your changes.</p>
+        </Modal.Body>
+        <Modal.Footer>
+          <Button
+            variant="link"
+            className="text-danger text-decoration-none me-auto"
+            onClick={() => {
+              setPendingAction(null);
+              setUnsavedChanges([]);
+              pendingAction();
+            }}
+          >
+            Discard changes
+          </Button>
+          <Button variant="outline-secondary" size="sm" onClick={() => setPendingAction(null)}>
+            Keep editing
+          </Button>
+          <Button
+            variant="success"
+            size="sm"
+            className="filters-apply"
+            onClick={async () => {
+              const saved = await saveActionRef.current?.save();
+              setPendingAction(null);
+              if (saved) pendingAction();
+            }}
+          >
+            Save and continue
+          </Button>
+        </Modal.Footer>
+      </Modal>
+
+      {/* The notice after a save (wireframe 4.3) */}
+      {saveNotice && <div className="admin-save-toast" role="status">✓ {saveNotice}</div>}
     </div>
   );
 }

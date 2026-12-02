@@ -1,19 +1,21 @@
 /**
  * Root application router for the Gauchos Judíos frontend.
- * Connects the public landing page (/), the cemetery explorer route (/explore),
- * direct record links (/record/:ref) and the signed-out page (/logout), and keeps the interface language in
- * step with the URL's ?lang= parameter (see language.js) and a signed-in
- * visitor's access token renewed (see auth.js).
+ * Connects the public landing page (/), the cemetery explorer (/explore, and
+ * /record/:ref for a link to a record, which opens the explorer with that
+ * record open; see recordLinks.js), the page of a reminder email's
+ * unsubscribe link (/unsubscribe/:token) and the signed-out page (/logout),
+ * and keeps the interface language in step with the URL's ?lang= parameter
+ * (see language.js) and a signed-in visitor's access token renewed (see auth.js).
  */
 
 import { useEffect } from 'react';
-import { BrowserRouter, Routes, Route, Link, useSearchParams, useParams } from 'react-router-dom';
-import { Container, Button } from 'react-bootstrap';
+import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import LandingPage from './LandingPage.jsx';
 import PrivacyPage from './PrivacyPage.jsx';
 import ExplorePage from './ExplorePage.jsx';
 import LogoutPage from './LogoutPage.jsx';
+import UnsubscribePage from './UnsubscribePage.jsx';
 import { refreshAccessToken } from './auth.js';
 import { useLanguage } from './useLanguage.js';
 
@@ -41,34 +43,6 @@ function LanguageSync() {
 }
 
 /**
- * Placeholder component for the Cemetery Explorer view until the Leaflet map is merged.
- *
- * @returns {JSX.Element} A temporary placeholder view showing the active search query or record.
- */
-function ExplorerPlaceholder() {
-  const [searchParams] = useSearchParams();
-  const { ref } = useParams();
-  const query = searchParams.get('q') || '';
-
-  return (
-    <Container className="py-5">
-      <div className="mb-4">
-        <Button as={Link} to="/" variant="outline-secondary" size="sm">
-          &larr; Home
-        </Button>
-      </div>
-      <h1 className="h3">Cemetery Explorer</h1>
-      <p className="text-muted">
-        Interactive aerial map route.
-        {ref ? ` Selected grave record: "${ref}".` : ''}
-        {query ? ` Initial search query: "${query}".` : ''}
-        {!ref && !query ? ' Showing full cemetery view.' : ''}
-      </p>
-    </Container>
-  );
-}
-
-/**
  * Renders the top-level Single Page Application router.
  *
  * @returns {JSX.Element} The router hierarchy.
@@ -87,7 +61,9 @@ function App() {
         <Route path="/" element={<LandingPage />} />
         <Route path="/privacy" element={<PrivacyPage />} />
         <Route path="/explore" element={<ExplorePage />} />
-        <Route path="/record/:ref" element={<ExplorerPlaceholder />} />
+        {/* The same element on both paths, so opening a record keeps the page (and its map) */}
+        <Route path="/record/:ref" element={<ExplorePage />} />
+        <Route path="/unsubscribe/:token" element={<UnsubscribePage />} />
         <Route path="/logout" element={<LogoutPage />} />
       </Routes>
     </BrowserRouter>
