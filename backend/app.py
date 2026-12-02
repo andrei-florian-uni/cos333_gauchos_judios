@@ -21,7 +21,9 @@ archive works and sign-in is off. Pebbles, candles and yahrzeit reminders
 (`tributes.py`) need their tables, which `python backend/tributes_db.py`
 creates; without them the archive works and those routes answer 503. The AI
 Comment Checker (`message_check.py`) needs ANTHROPIC_API_KEY; without it a
-pebble's message is answered 503, and pebbles without one still work.
+pebble's message is answered 503, and pebbles without one still work. The
+bot check on their writes (`bot_check.py`) needs TURNSTILE_SECRET_KEY; without
+it the writes go through unchecked.
 """
 import logging
 import os
@@ -34,6 +36,7 @@ from flask_cors import CORS
 import db
 from admin import blueprint as admin_blueprint
 from auth import init_auth
+from bot_check import init_bot_check
 from search import DEFAULT_LIMIT, E1Encoder, SearchIndex, load_encoder, read_dictionary
 from tributes import init_tributes
 
@@ -227,12 +230,14 @@ def grave_route(ref):
 def health_route():
     """GET /health: whether the service is up, how many people it can search,
     whether visitors can sign in, whether pebbles, candles and reminders work,
-    and whether pebble messages can be checked (the AI Comment Checker's key)."""
+    whether pebble messages can be checked (the AI Comment Checker's key),
+    and whether their writes are checked for bots."""
     return jsonify({"status": "ok",
                     "persons": len(current_app.config["SEARCH_INDEX"].persons),
                     "sign_in": current_app.config["SIGN_IN"],
                     "tributes": current_app.config["TRIBUTES"],
-                    "message_check": current_app.config["MESSAGE_CHECK"]})
+                    "message_check": current_app.config["MESSAGE_CHECK"],
+                    "bot_check": current_app.config["BOT_CHECK"]})
 
 
 def bad_request(error: InvalidParameter):
@@ -286,6 +291,7 @@ def create_app(search_index: SearchIndex | None = None,
 
     application.config["RELOAD_ARCHIVE"] = reload_archive
     init_auth(application)
+    init_bot_check(application)
     init_tributes(application)
     application.register_blueprint(admin_blueprint)
     application.register_error_handler(InvalidParameter, bad_request)
