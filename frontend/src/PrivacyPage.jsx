@@ -5,9 +5,10 @@
  *
  * Every text comes from the locale files under `privacy.`, in the language of
  * the URL. The text states what the site does, so a change to what is
- * collected (auth.py, auth_db.py, tributes.py, admin.py, send_reminders.py,
- * message_check.py, auth.js) or to the services used needs a change there, in
- * both languages, and a new "last updated" date.
+ * collected (auth.py, auth_db.py, tributes.py, admin.py, bot_check.py,
+ * send_reminders.py, message_check.py, auth.js, turnstile.js) or to the
+ * services used needs a change there, in both languages, and a new "last
+ * updated" date.
  */
 
 import { useEffect } from 'react';
@@ -26,9 +27,10 @@ const SECTIONS = [
   { key: 'visiting', paragraphs: ['p1', 'p2'] },
   { key: 'signIn', paragraphs: ['p1', 'p2'], items: ['id', 'email', 'name', 'admin'] },
   { key: 'use', paragraphs: ['p1', 'p2'] },
-  { key: 'tributes', paragraphs: ['p1', 'p2', 'p3'], items: ['pebbles', 'candles', 'reminders'] },
+  { key: 'tributes', paragraphs: ['p1', 'p2', 'p3', 'p4'], items: ['pebbles', 'candles', 'reminders'] },
   { key: 'browser', paragraphs: ['p1', 'p2'] },
-  { key: 'providers', paragraphs: ['p1'], items: ['google', 'render', 'neon', 'cloudinary', 'resend', 'anthropic'] },
+  { key: 'providers', paragraphs: ['p1'],
+    items: ['google', 'render', 'neon', 'cloudinary', 'resend', 'anthropic', 'cloudflare'] },
   { key: 'choices', paragraphs: ['p1', 'p2'] },
   { key: 'archive', paragraphs: ['p1'] },
   { key: 'changes', paragraphs: ['p1'] },
