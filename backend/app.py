@@ -8,7 +8,8 @@ stops instead of serving errors. A load into the database therefore reaches
 the API when it restarts.
 
 Run it locally from `backend/` with `python app.py` (port 5001), or as Render
-does with `gunicorn app:app`. Settings come from the environment, or from
+does with `gunicorn app:app`, which reads `gunicorn.conf.py` here and so runs
+each worker with threads. Settings come from the environment, or from
 `backend/.env` for a variable the environment does not set:
 
     DATABASE_URL   the PostgreSQL database
@@ -18,7 +19,9 @@ does with `gunicorn app:app`. Settings come from the environment, or from
 Google sign-in has settings of its own, listed in `auth.py`; without them the
 archive works and sign-in is off. Pebbles, candles and yahrzeit reminders
 (`tributes.py`) need their tables, which `python backend/tributes_db.py`
-creates; without them the archive works and those routes answer 503.
+creates; without them the archive works and those routes answer 503. The AI
+Comment Checker (`message_check.py`) needs ANTHROPIC_API_KEY; without it a
+pebble's message is answered 503, and pebbles without one still work.
 """
 import logging
 import os
@@ -223,11 +226,13 @@ def grave_route(ref):
 
 def health_route():
     """GET /health: whether the service is up, how many people it can search,
-    whether visitors can sign in, and whether pebbles, candles and reminders work."""
+    whether visitors can sign in, whether pebbles, candles and reminders work,
+    and whether pebble messages can be checked (the AI Comment Checker's key)."""
     return jsonify({"status": "ok",
                     "persons": len(current_app.config["SEARCH_INDEX"].persons),
                     "sign_in": current_app.config["SIGN_IN"],
-                    "tributes": current_app.config["TRIBUTES"]})
+                    "tributes": current_app.config["TRIBUTES"],
+                    "message_check": current_app.config["MESSAGE_CHECK"]})
 
 
 def bad_request(error: InvalidParameter):
