@@ -222,7 +222,7 @@ function RecordPane({
       </div>
 
       {/* Candles, pebbles and the next yahrzeit (N6, N7), for a named person */}
-      {record.person_id && <RememberBlock key={editVersion} personId={record.person_id} names={names} />}
+      {record.person_id && <RememberBlock key={editVersion} personId={record.person_id} names={names} adminMode={adminMode} />}
 
       {/* Photos: a strip of thumbnails; clicking one opens it in the lightbox */}
       {stripPhotos.length > 0 ? (

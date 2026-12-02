@@ -82,6 +82,14 @@ EDIT_PEBBLE_SQL = """
  RETURNING id, relation, message, created_at, edited_at
 """
 DELETE_PEBBLE_SQL = "DELETE FROM tribute WHERE id = %s"
+# A moderator's removal keeps the row with the status "removed", so the pebble
+# still counts towards its author's 30 days (LAST_PEBBLE_SQL) and the author
+# can no longer edit or delete it (OWN_PEBBLE_SQL).
+REMOVE_PEBBLE_SQL = """
+    UPDATE tribute SET status = 'removed'
+     WHERE id = %s AND kind = 'pebble' AND status = 'approved'
+ RETURNING id
+"""
 NEXT_YAHRZEIT_SQL = """
     SELECT hebrew_year, hebrew_month, hebrew_day, civil_date
       FROM yahrzeit
@@ -211,6 +219,16 @@ def edit_pebble(conn: psycopg.Connection, pebble_id: UUID, text: PebbleText) -> 
 def delete_pebble(conn: psycopg.Connection, pebble_id: UUID) -> None:
     """Delete a pebble. It stops counting towards the limit, so its author can place another."""
     conn.execute(DELETE_PEBBLE_SQL, (pebble_id,))
+
+
+def remove_pebble(conn: psycopg.Connection, pebble_id: UUID) -> bool:
+    """Take a pebble off its record as a moderator (A5), keeping it as "removed".
+
+    Returns:
+        True if a pebble shown on a record was removed; False if there is no
+        such pebble or it was already hidden (removed or rejected).
+    """
+    return conn.execute(REMOVE_PEBBLE_SQL, (pebble_id,)).fetchone() is not None
 
 
 # ═════════════════════════════════════════════════════════════════════════════

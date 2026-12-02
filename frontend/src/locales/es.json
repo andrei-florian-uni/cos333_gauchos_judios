@@ -193,7 +193,7 @@
           "candles": "cada vela y cuándo la encendiste",
           "reminders": "las personas cuyos recordatorios de yahrzeit pediste"
         },
-        "p2": "Las piedritas son públicas: cualquiera puede leer tu nombre de pila, tu relación con la persona y tu mensaje. Mientras una vela está encendida (30 días), cualquiera puede ver que la encendiste vos. Si no publicamos un mensaje, lo guardamos pero no lo mostramos. Por favor, no escribas en un mensaje datos privados tuyos ni de otras personas.",
+        "p2": "Las piedritas son públicas: cualquiera puede leer tu nombre de pila, tu relación con la persona y tu mensaje. Mientras una vela está encendida (30 días), cualquiera puede ver que la encendiste vos. Si no publicamos un mensaje, lo guardamos pero no lo mostramos, y lo mismo pasa con una piedrita que los administradores del sitio quitan por ser dañina o inapropiada. Por favor, no escribas en un mensaje datos privados tuyos ni de otras personas.",
         "p3": "Podés editar o eliminar tus propias piedritas en el registro. Cada correo de recordatorio incluye un enlace para dejar de recibir esos recordatorios, y también podés cancelarlos en el registro."
       },
       "browser": {

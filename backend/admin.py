@@ -1,9 +1,15 @@
-"""Admin routes for editing gravestone person records (A3, A4).
+"""Admin routes for editing gravestone person records (A3, A4) and removing
+pebbles (A5).
+
+    PUT    /admin/persons/<id>   save a person's edited fields
+    DELETE /admin/pebbles/<id>   take a pebble off its record
 
 Every route here requires a signed-in user whose `app_user.is_admin` flag is
 true. Saving an edit updates PostgreSQL, recomputes derived date ranges and
 yahrzeit dates, encodes any new name spellings into `name_vectors` with E1, and
-refreshes the worker's in-memory search index and map cache.
+refreshes the worker's in-memory search index and map cache. Removing a pebble
+keeps its row with the status "removed" (tributes_db.remove_pebble), so it is
+hidden from everyone but still counts towards its author's 30-day limit.
 """
 from datetime import date
 from functools import wraps
@@ -17,6 +23,7 @@ import auth
 import date_ranges
 import db
 import search
+import tributes_db
 import yahrzeit
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -244,3 +251,24 @@ def update_person_route(person_id: str):
         reload_archive()
 
     return jsonify({"person": dict(updated)})
+
+
+@blueprint.delete("/pebbles/<uuid:pebble_id>")
+@admin_required
+def remove_pebble_route(pebble_id: UUID):
+    """DELETE /admin/pebbles/<id>: take a pebble, with its message, off its record (A5).
+
+    The pebble is kept with the status "removed" rather than deleted, so its
+    author cannot place another at once to get round the 30-day rule.
+
+    Returns:
+        204 once removed; 404 when no pebble with that id is shown on a
+        record; 503 while the tribute tables are missing.
+    """
+    if not current_app.config.get("TRIBUTES"):
+        return jsonify({"error": "Pebbles, candles and reminders are not available."}), 503
+    with db.connect() as conn:
+        removed = tributes_db.remove_pebble(conn, pebble_id)
+    if not removed:
+        return jsonify({"error": "No such pebble."}), 404
+    return "", 204

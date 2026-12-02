@@ -156,6 +156,20 @@ export function deletePebble(pebbleId) {
 }
 
 /**
+ * Takes anyone's pebble, with its message, off its record, as an admin (A5).
+ * The API keeps it with the status "removed", so it still counts towards its
+ * author's 30 days.
+ *
+ * @param {string} pebbleId The pebble's id.
+ * @returns {Promise<null>} Nothing.
+ * @throws {TributeError} 403 when the visitor is not an admin; 404 when the
+ *   pebble is already gone.
+ */
+export function removePebbleAsAdmin(pebbleId) {
+  return send(`/admin/pebbles/${encodeURIComponent(pebbleId)}`, 'DELETE');
+}
+
+/**
  * Lights a candle on a person's record. It burns for 30 days and cannot be put out.
  *
  * @param {string} personId The person's id.

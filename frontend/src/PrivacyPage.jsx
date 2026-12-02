@@ -5,7 +5,7 @@
  *
  * Every text comes from the locale files under `privacy.`, in the language of
  * the URL. The text states what the site does, so a change to what is
- * collected (auth.py, auth_db.py, tributes.py, send_reminders.py, auth.js) or to the services used needs a
+ * collected (auth.py, auth_db.py, tributes.py, admin.py, send_reminders.py, auth.js) or to the services used needs a
  * change there, in both languages, and a new "last updated" date.
  */
 

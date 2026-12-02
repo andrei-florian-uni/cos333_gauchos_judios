@@ -18,6 +18,10 @@
  * - "Remind me" opens ReminderDialog, for an email the day before each
  *   yahrzeit; once on, it reads "✓ Reminder on".
  *
+ * In admin mode (A5) every pebble but the admin's own also has "Remove",
+ * which asks once more and then takes the pebble, with its message, off the
+ * record for everyone.
+ *
  * A signed-out visitor sees, in place of the buttons, the note "To place a
  * pebble, light a candle, or set a yahrzeit reminder, sign in / sign up",
  * whose link starts the Google sign-in (auth.js › signIn) and comes back to
@@ -34,7 +38,8 @@ import { signIn } from './auth.js';
 import { useAuth } from './useAuth.js';
 import {
   TributeError, deletePebble, describeLighters, describePlaced, describeYahrzeit, editPebble,
-  formatDay, getTributes, lightCandle, placePebble, relationLabel, startReminders, stopReminders,
+  formatDay, getTributes, lightCandle, placePebble, relationLabel, removePebbleAsAdmin,
+  startReminders, stopReminders,
 } from './tributes.js';
 
 /** How many pebbles the feed shows before "Show all". */
@@ -45,27 +50,33 @@ const NOTICE_TIME = 4000;
 
 /**
  * One pebble of the feed. The visitor's own pebble says "You" and has Edit
- * and Delete; Delete asks once more before deleting.
+ * and Delete; in admin mode anyone else's has Remove. Delete and Remove ask
+ * once more before acting.
  *
  * @param {object} props
  * @param {object} props.pebble The pebble: id, name, relation, message, created_at, edited_at, mine.
  * @param {function(object): void} props.onEdit Opens the dialog to edit it.
- * @param {function(object): Promise<void>} props.onDelete Deletes it.
+ * @param {function(object): Promise<void>} props.onDelete Deletes it (its author only).
+ * @param {?function(object): Promise<void>} props.onRemove Removes it as an
+ *   admin, or null outside admin mode.
  * @returns {JSX.Element} The pebble, as a list item.
  */
-function PebbleItem({ pebble, onEdit, onDelete }) {
-  const [confirming, setConfirming] = useState(false);
-  const [deleting, setDeleting] = useState(false);
+function PebbleItem({ pebble, onEdit, onDelete, onRemove }) {
+  // The action waiting for its second click: 'delete', 'remove' or null.
+  const [confirming, setConfirming] = useState(null);
+  const [busy, setBusy] = useState(false);
   const relation = relationLabel(pebble.relation);
+  // An admin's own pebble already has Delete, so Remove is for everyone else's.
+  const canRemove = Boolean(onRemove) && !pebble.mine;
 
-  /** Deletes the pebble once confirmed; the feed then reloads without it. */
-  const handleDelete = async () => {
-    setDeleting(true);
+  /** Deletes or removes the pebble once confirmed; the feed then reloads without it. */
+  const handleConfirm = async () => {
+    setBusy(true);
     try {
-      await onDelete(pebble);
+      await (confirming === 'remove' ? onRemove(pebble) : onDelete(pebble));
     } catch {
-      setDeleting(false);
-      setConfirming(false);
+      setBusy(false);
+      setConfirming(null);
     }
   };
 
@@ -83,22 +94,27 @@ function PebbleItem({ pebble, onEdit, onDelete }) {
       </div>
       {/* The message may be in any language; dir="auto" sets Hebrew right to left */}
       {pebble.message && <p className="pebble-message mb-0" dir="auto">{pebble.message}</p>}
-      {(pebble.edited_at || pebble.mine) && (
-        <div className="small text-muted d-flex align-items-center gap-2 mt-1">
+      {(pebble.edited_at || pebble.mine || canRemove) && (
+        <div className="small text-muted d-flex flex-wrap align-items-center gap-2 mt-1">
           {pebble.edited_at && <span>edited</span>}
           {pebble.mine && !confirming && (
             <>
               <Button variant="link" size="sm" className="pebble-action" onClick={() => onEdit(pebble)}>Edit</Button>
-              <Button variant="link" size="sm" className="pebble-action" onClick={() => setConfirming(true)}>Delete</Button>
+              <Button variant="link" size="sm" className="pebble-action" onClick={() => setConfirming('delete')}>Delete</Button>
             </>
           )}
-          {pebble.mine && confirming && (
+          {canRemove && !confirming && (
+            <Button variant="link" size="sm" className="pebble-action text-danger" onClick={() => setConfirming('remove')}>
+              Remove
+            </Button>
+          )}
+          {confirming && (
             <>
-              <span>Delete your pebble?</span>
-              <Button variant="link" size="sm" className="pebble-action text-danger" onClick={handleDelete} disabled={deleting}>
-                Delete
+              <span>{confirming === 'remove' ? 'Remove this pebble for everyone?' : 'Delete your pebble?'}</span>
+              <Button variant="link" size="sm" className="pebble-action text-danger" onClick={handleConfirm} disabled={busy}>
+                {confirming === 'remove' ? 'Remove' : 'Delete'}
               </Button>
-              <Button variant="link" size="sm" className="pebble-action" onClick={() => setConfirming(false)} disabled={deleting}>
+              <Button variant="link" size="sm" className="pebble-action" onClick={() => setConfirming(null)} disabled={busy}>
                 Keep it
               </Button>
             </>
@@ -115,9 +131,10 @@ function PebbleItem({ pebble, onEdit, onDelete }) {
  * @param {object} props
  * @param {string} props.personId The person's id.
  * @param {{primary: string, secondary: ?string}} props.names The person's names (labels.js › personNames).
+ * @param {boolean} [props.adminMode] Whether an admin is moderating, which adds Remove to pebbles (A5).
  * @returns {?JSX.Element} The block, or nothing while the API offers no tributes.
  */
-function RememberBlock({ personId, names }) {
+function RememberBlock({ personId, names, adminMode = false }) {
   const { session } = useAuth();
   const viewer = session?.user ?? null;
 
@@ -210,6 +227,21 @@ function RememberBlock({ personId, names }) {
       reload();
     } catch (err) {
       setError(err.message);
+      throw err;
+    }
+  };
+
+  /** Takes someone's pebble off the record as an admin, then reloads the feed. */
+  const removeAsAdmin = async (pebble) => {
+    setError('');
+    try {
+      await removePebbleAsAdmin(pebble.id);
+      setNotice('The pebble has been removed.');
+      reload();
+    } catch (err) {
+      // 404: it was already removed (by another admin, or its author deleted it).
+      if (err instanceof TributeError && err.status === 404) reload();
+      else setError(err.message);
       throw err;
     }
   };
@@ -319,6 +351,7 @@ function RememberBlock({ personId, names }) {
                 pebble={pebble}
                 onEdit={(chosen) => setPebbleDialog({ pebble: chosen, opened: Date.now() })}
                 onDelete={removePebble}
+                onRemove={adminMode ? removeAsAdmin : null}
               />
             ))}
           </ul>
