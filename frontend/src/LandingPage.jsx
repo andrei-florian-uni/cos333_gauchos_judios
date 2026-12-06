@@ -43,8 +43,9 @@ import img5 from './assets/carousel_05_row_by_row.jpg';
 import img6 from './assets/carousel_06_interview.jpg';
 import img7 from './assets/carousel_07_station.jpg';
 import img8 from './assets/carousel_08_team.jpg';
-// The hero's still: shown while the video loads, and in its place while the
-// video is not hosted (it is kept out of git until it moves to Cloudinary).
+// The hero's still: shown while the video loads, and in its place if the
+// video cannot play. The video itself is tracked in Git LFS and served from
+// public/ by the static site.
 import heroStill from './assets/hero_still.jpg';
 
 // Carousel slides (H3): each photo and the key of its title and caption in
