@@ -35,12 +35,17 @@
  * visitor" in the account menu. Anything that would leave a record with
  * unsaved changes, the browser's Back button included, first asks whether to
  * save or discard them; after a save a notice shows for NOTICE_TIME.
+ *
+ * The page's words come from the locale files (`explore.`, `admin.`), in the
+ * language of the URL's ?lang=, which every address the page sets keeps.
+ * Changing the language changes only the words: the search is not run again.
  */
 
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Spinner, Alert, Form, Button, Modal } from 'react-bootstrap';
-import { getMapGraves, getRecord, searchArchive } from './api.js';
+import { useTranslation } from 'react-i18next';
+import { errorText, getMapGraves, getRecord, searchArchive } from './api.js';
 import CemeteryMap from './CemeteryMap.jsx';
 import FiltersMenu from './FiltersMenu.jsx';
 import RecordPane from './RecordPane.jsx';
@@ -48,7 +53,9 @@ import SiteNav from './SiteNav.jsx';
 import { useAuth } from './useAuth.js';
 import { describeYears } from './recordDates.js';
 import { PERSON_PARAM, recordPath } from './recordLinks.js';
-import { matchQuality, personNames } from './labels.js';
+import { describeLocation, matchQuality, personNames } from './labels.js';
+import { LANGUAGE_PARAM, withLanguage } from './language.js';
+import { useLanguage } from './useLanguage.js';
 import {
   NO_FILTERS, clearFilters, describeFilters, hasFilters, passesFilters, readFilters,
   searchParamsFor,
@@ -62,17 +69,6 @@ const NOTICE_TIME = 6000;
 
 /** No graves to highlight; one Set for good, so the map is not told of a change. */
 const NO_MATCHES = new Set();
-
-/**
- * Describes where a grave is, e.g. "Women · Row 12 · Stone 4".
- *
- * @param {object} person A search result with section, row and stone.
- * @returns {string} The grave's location in words.
- */
-function describeGrave(person) {
-  const section = person.section.charAt(0).toUpperCase() + person.section.slice(1);
-  return `${section} · Row ${person.row} · Stone ${person.stone}`;
-}
 
 /**
  * Lists the people of every grave, in the graves' order, each as a row of the
@@ -95,6 +91,25 @@ function listPeople(graves) {
 }
 
 /**
+ * Writes one of an admin's changes to a record in the current language, for
+ * the question about unsaved changes and the notice after a save.
+ *
+ * @param {{field: string, before: string, after: string}} change The change,
+ *   as AdminRecordForm reports it ('' for an empty value).
+ * @param {function} t The translation function.
+ * @returns {{label: string, before: string, after: string}} The field's name
+ *   and its two values, an empty one written as such.
+ */
+function describeChange(change, t) {
+  const empty = t('admin.empty');
+  return {
+    label: t(`admin.fields.${change.field}`),
+    before: change.before || empty,
+    after: change.after || empty,
+  };
+}
+
+/**
  * The filters in use, as chips, each with a × that removes it.
  *
  * @param {object} props
@@ -104,13 +119,14 @@ function listPeople(graves) {
  * @returns {JSX.Element[]} One chip per filter in use; none when no filter is set.
  */
 function FilterChips({ filters, onRemove }) {
-  return describeFilters(filters).map((chip) => (
+  const { t } = useTranslation();
+  return describeFilters(filters, t).map((chip) => (
     <span key={chip.keys.join()} className="filter-chip">
       {chip.label}
       <button
         type="button"
         className="filter-chip-remove"
-        aria-label={`Remove filter: ${chip.label}`}
+        aria-label={t('explore.removeFilter', { label: chip.label })}
         onClick={() => onRemove(chip.keys)}
       >
         ×
@@ -136,6 +152,7 @@ function FilterChips({ filters, onRemove }) {
  * @returns {JSX.Element} The search form and its filters.
  */
 function SearchForm({ initialQuery, filters, onSearch }) {
+  const { t } = useTranslation();
   const [text, setText] = useState(initialQuery);
 
   /**
@@ -155,11 +172,11 @@ function SearchForm({ initialQuery, filters, onSearch }) {
           type="search"
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Search for a name..."
-          aria-label="Name to search for"
+          placeholder={t('common.searchPlaceholder')}
+          aria-label={t('explore.searchLabel')}
         />
         <Button variant="success" type="submit" style={{ backgroundColor: '#3e5a4d', borderColor: '#3e5a4d' }}>
-          Search
+          {t('common.searchButton')}
         </Button>
       </Form>
       <div className="d-flex flex-wrap align-items-center gap-2 mt-2">
@@ -178,16 +195,19 @@ function SearchForm({ initialQuery, filters, onSearch }) {
  * @returns {JSX.Element} The explore page.
  */
 function ExplorePage() {
+  const { t } = useTranslation();
+  const language = useLanguage();
   // Admin mode (A1): on for a signed-in admin, until they view as a visitor.
   const { session } = useAuth();
   const [visitorPreview, setVisitorPreview] = useState(false);
   const adminMode = Boolean(session?.user?.is_admin) && !visitorPreview;
-  // The open form's unsaved changes ({ field, label, before, after }), and what
+  // The open form's unsaved changes ({ field, before, after }), and what
   // the admin was about to do when asked about them.
   const [unsavedChanges, setUnsavedChanges] = useState([]);
   const [pendingAction, setPendingAction] = useState(null);
   const hasUnsaved = adminMode && unsavedChanges.length > 0;
-  const [saveNotice, setSaveNotice] = useState('');
+  // After a save, the first changes saved ({ changes }), for the notice.
+  const [saveNotice, setSaveNotice] = useState(null);
   // Goes up after each save, so that the form starts from the saved record.
   const [editVersion, setEditVersion] = useState(0);
   // Filled by the form with { save }, for the question's "Save and continue".
@@ -199,11 +219,12 @@ function ExplorePage() {
   const { ref: urlRef = null } = useParams();
   const urlPerson = searchParams.get(PERSON_PARAM);
   const urlQuery = searchParams.get('q') || '';
-  // A new filters object only when the URL's search changes (the person is
-  // not part of it), so the search effect below does not run again on every
-  // render or when a record opens.
+  // A new filters object only when the URL's search changes (the person and
+  // the language are not part of it), so the search effect below does not run
+  // again on every render, when a record opens or when the language changes.
   const searchOnly = new URLSearchParams(searchParams);
   searchOnly.delete(PERSON_PARAM);
+  searchOnly.delete(LANGUAGE_PARAM);
   const urlParams = searchOnly.toString();
   const filters = useMemo(() => readFilters(new URLSearchParams(urlParams)), [urlParams]);
   const filtersSet = hasFilters(filters);
@@ -225,7 +246,7 @@ function ExplorePage() {
   const [finished, setFinished] = useState({ key: '', results: [], error: null });
 
   // The record pane: the selected person merged with their grave, whether it
-  // is loading, and why it could not be loaded.
+  // is loading, and why it could not be loaded (an error code, see api.js).
   const [selectedRecord, setSelectedRecord] = useState(null);
   const [recordLoading, setRecordLoading] = useState(false);
   const [recordError, setRecordError] = useState(null);
@@ -247,10 +268,10 @@ function ExplorePage() {
   const recordAddress = useRef('/explore');
   // Values of the latest render, for loadRecord and the effect that follows
   // the address, which must not run again when only these change.
-  const latest = useRef({ searchString, navigate, hasUnsaved });
+  const latest = useRef({ searchString, navigate, hasUnsaved, language });
   useEffect(() => {
-    latest.current = { searchString, navigate, hasUnsaved };
-  }, [searchString, navigate, hasUnsaved]);
+    latest.current = { searchString, navigate, hasUnsaved, language };
+  }, [searchString, navigate, hasUnsaved, language]);
 
   // Only a search with a name runs: the API finds no one without one.
   const searchKey = urlQuery ? `${attempt}:${searchString}` : '';
@@ -268,7 +289,7 @@ function ExplorePage() {
       }))
       .catch((err) => {
         if (!controller.signal.aborted) {
-          setArchive({ attempt: archiveAttempt, people: [], mapData: null, error: err.message });
+          setArchive({ attempt: archiveAttempt, people: [], mapData: null, error: err.code ?? 'archive_failed' });
         }
       });
     return () => controller.abort();
@@ -282,7 +303,9 @@ function ExplorePage() {
     searchArchive(urlQuery, filters, controller.signal)
       .then((results) => setFinished({ key: searchKey, results, error: null }))
       .catch((err) => {
-        if (err.name !== 'AbortError') setFinished({ key: searchKey, results: [], error: err.message });
+        if (err.name !== 'AbortError') {
+          setFinished({ key: searchKey, results: [], error: err.code ?? 'search_failed' });
+        }
       });
     return () => controller.abort();
   }, [urlQuery, filters, searchKey]);
@@ -298,7 +321,7 @@ function ExplorePage() {
   // Put the notice of a save away after a while.
   useEffect(() => {
     if (!saveNotice) return undefined;
-    const timer = window.setTimeout(() => setSaveNotice(''), NOTICE_TIME);
+    const timer = window.setTimeout(() => setSaveNotice(null), NOTICE_TIME);
     return () => window.clearTimeout(timer);
   }, [saveNotice]);
 
@@ -336,7 +359,7 @@ function ExplorePage() {
   const leaveRecord = (updateUrl = true) => {
     forgetRecord();
     if (updateUrl && urlRef) {
-      navigate(searchString ? `/explore?${searchString}` : '/explore', { replace: true });
+      navigate(withLanguage(searchString ? `/explore?${searchString}` : '/explore', language), { replace: true });
     }
   };
 
@@ -353,7 +376,7 @@ function ExplorePage() {
    * Shows a record as just saved, and loads the lists again.
    *
    * @param {object} person The saved person row.
-   * @param {Array<object>} changes What was changed ({ label, before, after }).
+   * @param {Array<object>} changes What was changed ({ field, before, after }).
    */
   const handlePersonSaved = (person, changes) => {
     setSelectedRecord((record) => (
@@ -363,10 +386,14 @@ function ExplorePage() {
     setEditVersion((version) => version + 1);
     setArchiveAttempt((count) => count + 1);
     if (urlQuery) setAttempt((count) => count + 1);
-    const summary = changes.slice(0, 2)
-      .map((change) => `${change.label}: ${change.before} → ${change.after}`).join(', ');
-    setSaveNotice(summary ? `Saved · ${summary}` : 'Saved');
+    setSaveNotice({ changes: changes.slice(0, 2) });
   };
+
+  // The notice's words, written at each render so that they follow the language.
+  const saveSummary = (saveNotice?.changes ?? []).map((change) => {
+    const { label, before, after } = describeChange(change, t);
+    return `${label}: ${before} → ${after}`;
+  }).join(', ');
 
   /**
    * Starts a search. A new search goes into the URL, which runs it; the same
@@ -384,7 +411,7 @@ function ExplorePage() {
       leaveRecord();
     } else {
       leaveRecord(false);
-      navigate(next ? `/explore?${next}` : '/explore');
+      navigate(withLanguage(next ? `/explore?${next}` : '/explore', language));
     }
   });
 
@@ -418,8 +445,8 @@ function ExplorePage() {
         requestedRecord.current = `${ref}|${shownId ?? ''}`;
         setSelectedRecord({ ...graveData, ...(person ?? {}), person_id: shownId });
         setRecordLoading(false);
-        const { searchString: search, navigate: go } = latest.current;
-        recordAddress.current = recordPath(ref, shownId, graveData.persons.length > 1, search);
+        const { searchString: search, navigate: go, language: shownLanguage } = latest.current;
+        recordAddress.current = recordPath(ref, shownId, graveData.persons.length > 1, search, shownLanguage);
         go(recordAddress.current, { replace: true });
       })
       .catch((err) => {
@@ -427,7 +454,7 @@ function ExplorePage() {
         // Clear the request too, so that clicking the same grave again retries.
         requestedRecord.current = null;
         setSelectedRecord(null);
-        setRecordError(err.message);
+        setRecordError(err.code ?? 'record_failed');
         setRecordLoading(false);
       });
   }, []);
@@ -525,34 +552,30 @@ function ExplorePage() {
         {/* `record-open` lets a phone show the record in place of the search */}
         <div className={`explore-panels${paneOpen ? ' record-open' : ''}`} ref={panelsRef}>
           {/* Search panel (N2, N3) */}
-          <section className="explore-panel" aria-label="Search">
-            <h2 className="h5 mb-0">Archive search</h2>
+          <section className="explore-panel" aria-label={t('explore.searchPanel')}>
+            <h2 className="h5 mb-0">{t('explore.heading')}</h2>
             <SearchForm key={urlQuery} initialQuery={urlQuery} filters={filters} onSearch={handleSearch} />
 
             <div className="explore-panel-scroll mt-3">
               {/* The collapsed panel's note on how to search (N2) */}
               {!listOpen && (
-                <p className="explore-help mb-0">
-                  Type your relative&apos;s name (first name, surname or both, in Spanish or
-                  Hebrew letters) and press Search. Use Filters to narrow the list by year of
-                  birth, year of death, or where the grave lies in the cemetery (section and row).
-                </p>
+                <p className="explore-help mb-0">{t('explore.help')}</p>
               )}
 
               {listLoading && (
                 <div className="text-center py-4" role="status">
                   <Spinner animation="border" variant="success" />
-                  <p className="mt-2 text-muted">{isNameSearch ? 'Searching archive...' : 'Loading the archive...'}</p>
+                  <p className="mt-2 text-muted">{isNameSearch ? t('explore.searching') : t('explore.loadingArchive')}</p>
                 </div>
               )}
 
               {/* Error; the full list can be loaded again */}
               {!listLoading && listError && (
                 <Alert variant="danger" className={listOpen ? undefined : 'mt-3 mb-0'}>
-                  {listError}
+                  {errorText(t, listError)}
                   {!isNameSearch && (
                     <Button variant="link" className="p-0 ms-2 align-baseline" onClick={() => setArchiveAttempt((n) => n + 1)}>
-                      Try again
+                      {t('common.tryAgain')}
                     </Button>
                   )}
                 </Alert>
@@ -561,12 +584,12 @@ function ExplorePage() {
               {/* Nobody to list */}
               {!listLoading && !listError && count === 0 && (isNameSearch || filtersSet) && (
                 <Alert variant="info" role="status">
-                  {isNameSearch
-                    ? `No people found matching "${urlQuery}"${filtersSet ? ' with these filters' : ''}.`
-                    : 'No people match these filters.'}
+                  {!isNameSearch && t('explore.noneMatchFilters')}
+                  {isNameSearch && !filtersSet && t('explore.noResults', { query: urlQuery })}
+                  {isNameSearch && filtersSet && t('explore.noResultsFiltered', { query: urlQuery })}
                   {filtersSet && (
                     <Button variant="link" className="p-0 ms-2 align-baseline" onClick={() => handleSearch(urlQuery, NO_FILTERS)}>
-                      Clear filters
+                      {t('explore.clearFilters')}
                     </Button>
                   )}
                 </Alert>
@@ -574,15 +597,14 @@ function ExplorePage() {
 
               {!listLoading && count > 0 && (
                 <>
+                  {/* Without a name the list is there only because a filter is set */}
                   <p className="text-muted small mb-2" role="status">
-                    {isNameSearch
-                      ? `${count} ${count === 1 ? 'result' : 'results'} · best match first · highlighted on the map`
-                      : `${count} ${count === 1 ? 'person' : 'people'} · in cemetery order${filtersSet ? ' · highlighted on the map' : ''}`}
+                    {isNameSearch ? t('explore.resultCount', { count }) : t('explore.peopleCount', { count })}
                   </p>
                   <ul className="result-list">
                     {rows.slice(0, visibleCount).map((person) => {
-                      const names = personNames(person);
-                      const quality = isNameSearch ? matchQuality(person.score, urlQuery) : null;
+                      const names = personNames(person, t);
+                      const quality = isNameSearch ? matchQuality(person.score, urlQuery, t) : null;
                       const isSelected = selectedRecord?.person_id === person.person_id;
                       return (
                         <li key={person.person_id}>
@@ -604,11 +626,11 @@ function ExplorePage() {
                               {names.secondary && <span dir="rtl" lang="he">{names.secondary}</span>}
                             </span>
                             <span className="d-flex justify-content-between gap-2 small text-muted">
-                              <span>{describeGrave(person)} · {describeYears(person)}</span>
+                              <span>{describeLocation(person, t, true)} · {describeYears(person, t)}</span>
                               {quality && (
                                 <span
                                   className={`match-badge match-${quality.tone} align-self-center`}
-                                  title={`Search score ${person.score.toFixed(2)}`}
+                                  title={t('explore.scoreTitle', { score: person.score.toFixed(2) })}
                                 >
                                   {quality.label}
                                 </span>
@@ -623,13 +645,13 @@ function ExplorePage() {
                   {/* Show more: the next PAGE_SIZE rows of the same list */}
                   {count > visibleCount && (
                     <div className="d-flex justify-content-between align-items-center mt-2 mb-1">
-                      <span className="text-muted small">Showing {visibleCount} of {count}</span>
+                      <span className="text-muted small">{t('explore.showing', { shown: visibleCount, total: count })}</span>
                       <Button
                         variant="outline-secondary"
                         size="sm"
                         onClick={() => setVisible({ key: listKey, count: visibleCount + PAGE_SIZE })}
                       >
-                        Show more
+                        {t('explore.showMore')}
                       </Button>
                     </div>
                   )}
@@ -640,16 +662,16 @@ function ExplorePage() {
 
           {/* Record pane (N8): loading, an error, or the selected record */}
           {paneOpen && (
-            <section className="explore-panel explore-record" aria-label="Record">
+            <section className="explore-panel explore-record" aria-label={t('explore.recordPanel')}>
               {recordLoading && (
                 <div className="text-center py-5" role="status">
                   <Spinner animation="border" variant="success" />
-                  <p className="mt-2 text-muted">Loading record...</p>
+                  <p className="mt-2 text-muted">{t('explore.loadingRecord')}</p>
                 </div>
               )}
               {!recordLoading && recordError && (
-                <Alert variant="danger" dismissible onClose={() => closeRecord()}>
-                  {recordError}
+                <Alert variant="danger" dismissible closeLabel={t('common.closeAlert')} onClose={() => closeRecord()}>
+                  {errorText(t, recordError)}
                 </Alert>
               )}
               {!recordLoading && selectedRecord && (
@@ -674,19 +696,22 @@ function ExplorePage() {
 
       {/* The question before leaving unsaved changes (wireframe 4.2) */}
       <Modal show={Boolean(pendingAction)} onHide={() => setPendingAction(null)} centered>
-        <Modal.Header closeButton>
-          <Modal.Title className="h5">You have unsaved changes</Modal.Title>
+        <Modal.Header closeButton closeLabel={t('common.close')}>
+          <Modal.Title className="h5">{t('admin.unsaved.title')}</Modal.Title>
         </Modal.Header>
         <Modal.Body>
-          <p className="mb-2">On this record you changed:</p>
+          <p className="mb-2">{t('admin.unsaved.intro')}</p>
           <ul className="small bg-light border rounded p-2 ps-4 mb-2">
-            {unsavedChanges.map((change) => (
-              <li key={change.field}>
-                <strong>{change.label}:</strong> {change.before} → {change.after}
-              </li>
-            ))}
+            {unsavedChanges.map((change) => {
+              const { label, before, after } = describeChange(change, t);
+              return (
+                <li key={change.field}>
+                  <strong>{label}:</strong> {before} → {after}
+                </li>
+              );
+            })}
           </ul>
-          <p className="small text-muted mb-0">Save before leaving, or discard your changes.</p>
+          <p className="small text-muted mb-0">{t('admin.unsaved.advice')}</p>
         </Modal.Body>
         <Modal.Footer>
           <Button
@@ -698,10 +723,10 @@ function ExplorePage() {
               pendingAction();
             }}
           >
-            Discard changes
+            {t('admin.unsaved.discard')}
           </Button>
           <Button variant="outline-secondary" size="sm" onClick={() => setPendingAction(null)}>
-            Keep editing
+            {t('admin.unsaved.keepEditing')}
           </Button>
           <Button
             variant="success"
@@ -713,13 +738,17 @@ function ExplorePage() {
               if (saved) pendingAction();
             }}
           >
-            Save and continue
+            {t('admin.unsaved.saveAndContinue')}
           </Button>
         </Modal.Footer>
       </Modal>
 
       {/* The notice after a save (wireframe 4.3) */}
-      {saveNotice && <div className="admin-save-toast" role="status">✓ {saveNotice}</div>}
+      {saveNotice && (
+        <div className="admin-save-toast" role="status">
+          ✓ {saveSummary ? t('admin.savedWith', { summary: saveSummary }) : t('admin.saved')}
+        </div>
+      )}
     </div>
   );
 }

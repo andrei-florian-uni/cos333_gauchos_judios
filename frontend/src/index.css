@@ -731,19 +731,39 @@ html, body {
   color: #ffffff;
 }
 
-/* On a wide screen the buttons sit in a row, so they get room to either side */
-@media (min-width: 768px) {
+/* On a wide screen the buttons sit in a row, each on one line, so they get
+   room to either side. SiteNav.jsx unfolds them from 1,200 pixels (Bootstrap's
+   xl), the width the longest bar needs (in Spanish, in admin mode); up to
+   1,400 pixels they sit a little closer, so that it fits there too. */
+@media (min-width: 1200px) {
   .site-nav .navbar-nav .nav-link {
     padding-left: 0.75rem;
     padding-right: 0.75rem;
+    white-space: nowrap;
   }
 }
 
-/* Phones: the buttons fold into a menu that opens under the bar. The menu
-   lies over the page rather than pushing it down: otherwise, when it closes
-   after a choice, the page would jump up by the menu's height and the part
-   just scrolled to would end up above the screen. */
-@media (max-width: 767.98px) {
+@media (min-width: 1200px) and (max-width: 1399.98px) {
+  .site-nav .navbar-nav .nav-link {
+    padding-left: 0.375rem;
+    padding-right: 0.375rem;
+  }
+
+  .site-nav .site-nav-explore {
+    margin-left: 0.25rem;
+  }
+
+  .site-nav-language,
+  .site-nav-sign-in {
+    margin-left: 0.5rem;
+  }
+}
+
+/* Narrower screens: the buttons fold into a menu that opens under the bar.
+   The menu lies over the page rather than pushing it down: otherwise, when it
+   closes after a choice, the page would jump up by the menu's height and the
+   part just scrolled to would end up above the screen. */
+@media (max-width: 1199.98px) {
   .site-nav .navbar-collapse {
     position: absolute;
     top: 100%;

@@ -54,6 +54,7 @@ REFRESH_LIFETIME     = datetime.timedelta(days=1)
 DEFAULT_PAGE         = "/explore"               # where a visitor returns when no page is known
 MAX_PAGE_LENGTH      = 1000                     # characters: it must fit in the session cookie
 RETURN_PARAMETERS    = ("nonce", "signin_error")   # what the callback adds to the page's address
+SITE_LANGUAGES       = ("es",)                  # the site's ?lang= values besides English
 
 logger = logging.getLogger(__name__)
 blueprint = Blueprint("auth", __name__)
@@ -175,7 +176,7 @@ def sign_in_user(code: str) -> str:
 def require_settings():
     """Answer 503 to every route here while sign-in is off."""
     if not current_app.config["SIGN_IN"]:
-        return jsonify({"error": "Sign-in is not available."}), 503
+        return jsonify({"error": "Sign-in is not available.", "code": "sign_in_unavailable"}), 503
     return None
 
 
@@ -229,11 +230,16 @@ def callback():
 
 @blueprint.get("/logoutapp")
 def logoutapp():
-    """GET /logoutapp: redirect to the site's page that discards the tokens.
+    """GET /logoutapp[?lang=es]: redirect to the site's page that discards the tokens.
 
     JWTs cannot be invalidated, so signing out means that the browser drops them.
+    The page opens in the language the visitor was reading (one of
+    SITE_LANGUAGES, else English).
     """
     session.clear()
+    language = request.args.get("lang", "")
+    if language in SITE_LANGUAGES:
+        return redirect(site_address("/logout", lang=language))
     return redirect(site_address("/logout"))
 
 
@@ -265,9 +271,14 @@ def current_user() -> dict | None:
         return auth_db.get_user(conn, get_jwt_identity())
 
 
-def unauthorized(message: str):
-    """Answer 401: the visitor has to sign in (again)."""
-    return jsonify({"error": message}), 401
+def unauthorized(message: str, code: str):
+    """Answer 401: the visitor has to sign in (again).
+
+    Args:
+        message: the reason, in English.
+        code: the reason as a code the site translates, e.g. "account_gone".
+    """
+    return jsonify({"error": message, "code": code}), 401
 
 
 @blueprint.get("/api/gettokens")
@@ -283,7 +294,7 @@ def get_tokens():
         user_id = auth_db.take_nonce(conn, request.args.get("nonce", ""))
         user = auth_db.get_user(conn, user_id) if user_id else None
     if user is None:
-        return jsonify({"error": "The sign-in code is not valid."}), 400
+        return jsonify({"error": "The sign-in code is not valid.", "code": "invalid_code"}), 400
     identity = str(user["id"])
     return private_json({"user": user_summary(user),
                          "access_token": create_access_token(identity=identity),
@@ -296,7 +307,7 @@ def refresh_access_token():
     """POST /api/refreshaccesstoken: a new access token, for a refresh token."""
     user = current_user()
     if user is None:
-        return unauthorized("This account no longer exists.")
+        return unauthorized("This account no longer exists.", "account_gone")
     return private_json({"access_token": create_access_token(identity=str(user["id"]))})
 
 
@@ -306,7 +317,7 @@ def get_userinfo():
     """GET /api/getuserinfo: the signed-in user (see user_summary)."""
     user = current_user()
     if user is None:
-        return unauthorized("This account no longer exists.")
+        return unauthorized("This account no longer exists.", "account_gone")
     return private_json(user_summary(user))
 
 
@@ -340,10 +351,12 @@ def set_up_tokens(application: Flask) -> None:
     application.config["JWT_ACCESS_TOKEN_EXPIRES"] = ACCESS_LIFETIME
     application.config["JWT_REFRESH_TOKEN_EXPIRES"] = REFRESH_LIFETIME
     manager = JWTManager(application)
-    manager.unauthorized_loader(lambda _reason: unauthorized("Sign in to continue."))
-    manager.invalid_token_loader(lambda _reason: unauthorized("The token is not valid."))
+    manager.unauthorized_loader(
+        lambda _reason: unauthorized("Sign in to continue.", "sign_in_needed"))
+    manager.invalid_token_loader(
+        lambda _reason: unauthorized("The token is not valid.", "invalid_token"))
     manager.expired_token_loader(
-        lambda _header, _payload: unauthorized("The token has expired."))
+        lambda _header, _payload: unauthorized("The token has expired.", "token_expired"))
 
 
 def init_auth(application: Flask) -> None:

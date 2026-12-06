@@ -9,6 +9,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Modal } from 'react-bootstrap';
+import { useTranslation } from 'react-i18next';
 import { fullUrl, thumbnailUrl } from './cloudinary.js';
 
 const MIN_SCALE = 1;
@@ -32,6 +33,7 @@ const clamp = (value, low, high) => Math.min(Math.max(value, low), high);
  * @returns {JSX.Element} The lightbox.
  */
 function PhotoLightbox({ photos, index, onIndexChange, onClose, title }) {
+  const { t } = useTranslation();
   const show = index !== null && photos.length > 0;
   const count = photos.length;
   const current = show ? photos[index] : null;
@@ -190,7 +192,7 @@ function PhotoLightbox({ photos, index, onIndexChange, onClose, title }) {
       fullscreen
       className="photo-lightbox"
       contentClassName="photo-lightbox-content"
-      aria-label={`Photographs of the stone of ${title}`}
+      aria-label={t('photos.dialog', { name: title })}
     >
       {current && (
         <>
@@ -200,22 +202,22 @@ function PhotoLightbox({ photos, index, onIndexChange, onClose, title }) {
               {index + 1} / {count}
             </span>
             <div className="photo-lightbox-tools">
-              <button type="button" onClick={() => zoomTo(scale / BUTTON_STEP)} disabled={scale <= MIN_SCALE} aria-label="Zoom out">−</button>
-              <button type="button" onClick={() => zoomTo(1)} disabled={scale === 1} aria-label="Reset zoom" className="photo-lightbox-scale">
+              <button type="button" onClick={() => zoomTo(scale / BUTTON_STEP)} disabled={scale <= MIN_SCALE} aria-label={t('photos.zoomOut')}>−</button>
+              <button type="button" onClick={() => zoomTo(1)} disabled={scale === 1} aria-label={t('photos.resetZoom')} className="photo-lightbox-scale">
                 {Math.round(scale * 100)}%
               </button>
-              <button type="button" onClick={() => zoomTo(scale * BUTTON_STEP)} disabled={scale >= MAX_SCALE} aria-label="Zoom in">+</button>
-              <button type="button" onClick={onClose} aria-label="Close" className="ms-2">×</button>
+              <button type="button" onClick={() => zoomTo(scale * BUTTON_STEP)} disabled={scale >= MAX_SCALE} aria-label={t('photos.zoomIn')}>+</button>
+              <button type="button" onClick={onClose} aria-label={t('common.close')} className="ms-2">×</button>
             </div>
           </div>
 
           <div className="photo-lightbox-stage" ref={setStage}>
-            {!loaded && <div className="spinner-border text-light photo-lightbox-spinner" role="status"><span className="visually-hidden">Loading</span></div>}
+            {!loaded && <div className="spinner-border text-light photo-lightbox-spinner" role="status"><span className="visually-hidden">{t('common.loading')}</span></div>}
             <img
               key={current.cloudinary_public_id}
               ref={imageRef}
               src={fullUrl(current.cloudinary_public_id)}
-              alt={`Photograph ${index + 1} of ${count} of the stone of ${title}`}
+              alt={t('photos.photoAlt', { number: index + 1, total: count, name: title })}
               className="photo-lightbox-image"
               draggable={false}
               onLoad={() => setLoaded(true)}
@@ -233,8 +235,8 @@ function PhotoLightbox({ photos, index, onIndexChange, onClose, title }) {
 
             {count > 1 && (
               <>
-                <button type="button" className="photo-lightbox-nav prev" onClick={() => go(-1)} aria-label="Previous photo">‹</button>
-                <button type="button" className="photo-lightbox-nav next" onClick={() => go(1)} aria-label="Next photo">›</button>
+                <button type="button" className="photo-lightbox-nav prev" onClick={() => go(-1)} aria-label={t('photos.previous')}>‹</button>
+                <button type="button" className="photo-lightbox-nav next" onClick={() => go(1)} aria-label={t('photos.next')}>›</button>
               </>
             )}
           </div>
@@ -247,7 +249,7 @@ function PhotoLightbox({ photos, index, onIndexChange, onClose, title }) {
                   key={photo.cloudinary_public_id}
                   className={i === index ? 'active' : ''}
                   onClick={() => onIndexChange(i)}
-                  aria-label={`Show photograph ${i + 1}`}
+                  aria-label={t('photos.show', { number: i + 1 })}
                   aria-current={i === index ? 'true' : undefined}
                 >
                   <img src={thumbnailUrl(photo.cloudinary_public_id, 56)} alt="" draggable={false} />

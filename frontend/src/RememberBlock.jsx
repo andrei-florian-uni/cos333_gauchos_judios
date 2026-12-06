@@ -27,19 +27,26 @@
  * whose link starts the Google sign-in (auth.js › signIn) and comes back to
  * this record. While the API has no tribute tables the block shows nothing.
  * The pebble and the candle are drawn as small pictures (TributeIcons.jsx).
+ *
+ * Its words come from the locale files under `remember.`, and a failure is
+ * written out by tributes.js › tributeErrorText. Notices and errors are kept
+ * as keys and errors, not words, so they follow a change of language.
  */
 
 import { useEffect, useState } from 'react';
 import { Button } from 'react-bootstrap';
+import { Trans, useTranslation } from 'react-i18next';
 import PebbleDialog from './PebbleDialog.jsx';
 import ReminderDialog from './ReminderDialog.jsx';
 import { CandleIcon, PebbleIcon } from './TributeIcons.jsx';
 import { signIn } from './auth.js';
 import { useAuth } from './useAuth.js';
+import { useLanguage } from './useLanguage.js';
+import { dateLocale } from './language.js';
 import {
   TributeError, deletePebble, describeLighters, describePlaced, describeYahrzeit, editPebble,
   formatDay, getTributes, lightCandle, placePebble, relationLabel, removePebbleAsAdmin,
-  startReminders, stopReminders,
+  startReminders, stopReminders, tributeErrorText,
 } from './tributes.js';
 
 /** How many pebbles the feed shows before "Show all". */
@@ -62,10 +69,12 @@ const NOTICE_TIME = 4000;
  * @returns {JSX.Element} The pebble, as a list item.
  */
 function PebbleItem({ pebble, onEdit, onDelete, onRemove }) {
+  const { t } = useTranslation();
+  const language = useLanguage();
   // The action waiting for its second click: 'delete', 'remove' or null.
   const [confirming, setConfirming] = useState(null);
   const [busy, setBusy] = useState(false);
-  const relation = relationLabel(pebble.relation);
+  const relation = relationLabel(pebble.relation, t, language);
   // An admin's own pebble already has Delete, so Remove is for everyone else's.
   const canRemove = Boolean(onRemove) && !pebble.mine;
 
@@ -85,37 +94,54 @@ function PebbleItem({ pebble, onEdit, onDelete, onRemove }) {
       <div className="d-flex justify-content-between gap-2">
         <span>
           <PebbleIcon size={16} />{' '}
-          <strong>{pebble.mine ? 'You' : pebble.name || 'A visitor'}</strong> placed a pebble
+          {/* "You placed" and "Ana placed" differ in Spanish ("dejaste", "dejó") */}
+          {pebble.mine ? (
+            <Trans i18nKey="remember.pebbleByMe" t={t} components={{ strong: <strong /> }} />
+          ) : (
+            <Trans
+              i18nKey="remember.pebbleBy"
+              t={t}
+              values={{ name: pebble.name || t('remember.aVisitor') }}
+              components={{ strong: <strong /> }}
+            />
+          )}
           {relation && ` · ${relation}`}
         </span>
-        <span className="small text-muted text-nowrap" title={new Date(pebble.created_at).toLocaleString('en-GB')}>
-          {describePlaced(pebble.created_at)}
+        <span
+          className="small text-muted text-nowrap"
+          title={new Date(pebble.created_at).toLocaleString(dateLocale(language))}
+        >
+          {describePlaced(pebble.created_at, t, language)}
         </span>
       </div>
       {/* The message may be in any language; dir="auto" sets Hebrew right to left */}
       {pebble.message && <p className="pebble-message mb-0" dir="auto">{pebble.message}</p>}
       {(pebble.edited_at || pebble.mine || canRemove) && (
         <div className="small text-muted d-flex flex-wrap align-items-center gap-2 mt-1">
-          {pebble.edited_at && <span>edited</span>}
+          {pebble.edited_at && <span>{t('remember.edited')}</span>}
           {pebble.mine && !confirming && (
             <>
-              <Button variant="link" size="sm" className="pebble-action" onClick={() => onEdit(pebble)}>Edit</Button>
-              <Button variant="link" size="sm" className="pebble-action" onClick={() => setConfirming('delete')}>Delete</Button>
+              <Button variant="link" size="sm" className="pebble-action" onClick={() => onEdit(pebble)}>
+                {t('remember.edit')}
+              </Button>
+              <Button variant="link" size="sm" className="pebble-action" onClick={() => setConfirming('delete')}>
+                {t('remember.delete')}
+              </Button>
             </>
           )}
           {canRemove && !confirming && (
             <Button variant="link" size="sm" className="pebble-action text-danger" onClick={() => setConfirming('remove')}>
-              Remove
+              {t('remember.remove')}
             </Button>
           )}
           {confirming && (
             <>
-              <span>{confirming === 'remove' ? 'Remove this pebble for everyone?' : 'Delete your pebble?'}</span>
+              <span>{confirming === 'remove' ? t('remember.confirmRemove') : t('remember.confirmDelete')}</span>
               <Button variant="link" size="sm" className="pebble-action text-danger" onClick={handleConfirm} disabled={busy}>
-                {confirming === 'remove' ? 'Remove' : 'Delete'}
+                {confirming === 'remove' ? t('remember.remove') : t('remember.delete')}
               </Button>
               <Button variant="link" size="sm" className="pebble-action" onClick={() => setConfirming(null)} disabled={busy}>
-                Keep it
+                {t('remember.keepIt')}
               </Button>
             </>
           )}
@@ -135,6 +161,8 @@ function PebbleItem({ pebble, onEdit, onDelete, onRemove }) {
  * @returns {?JSX.Element} The block, or nothing while the API offers no tributes.
  */
 function RememberBlock({ personId, names, adminMode = false }) {
+  const { t } = useTranslation();
+  const language = useLanguage();
   const { session } = useAuth();
   const viewer = session?.user ?? null;
 
@@ -149,8 +177,10 @@ function RememberBlock({ personId, names, adminMode = false }) {
   const [pebbleDialog, setPebbleDialog] = useState(null);    // { pebble, opened } or null
   const [reminderDialog, setReminderDialog] = useState(null); // { opened } or null
   const [showAll, setShowAll] = useState(false);
-  const [notice, setNotice] = useState('');
-  const [error, setError] = useState('');
+  // A notice, as { key, values } of the locale files, and the error of the
+  // last action; each written out in the language of the moment.
+  const [notice, setNotice] = useState(null);
+  const [error, setError] = useState(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -158,7 +188,7 @@ function RememberBlock({ personId, names, adminMode = false }) {
       .then((data) => setAnswer({ key: requestKey, personId, data, error: null }))
       .catch((err) => {
         if (err.name !== 'AbortError') {
-          setAnswer({ key: requestKey, personId, data: null, error: err.message });
+          setAnswer({ key: requestKey, personId, data: null, error: err });
         }
       });
     return () => controller.abort();
@@ -167,20 +197,22 @@ function RememberBlock({ personId, names, adminMode = false }) {
   // A notice goes away by itself after a few seconds.
   useEffect(() => {
     if (!notice) return undefined;
-    const timer = window.setTimeout(() => setNotice(''), NOTICE_TIME);
+    const timer = window.setTimeout(() => setNotice(null), NOTICE_TIME);
     return () => window.clearTimeout(timer);
   }, [notice]);
 
   const reload = () => setReloads((count) => count + 1);
 
   if (!current) {
-    return <section className="remember-block remember-loading" aria-label="Pebbles and candles" aria-busy="true" />;
+    return <section className="remember-block remember-loading" aria-label={t('remember.label')} aria-busy="true" />;
   }
   if (current.error) {
     return (
-      <section className="remember-block small text-muted" aria-label="Pebbles and candles">
-        {current.error}
-        <Button variant="link" size="sm" className="p-0 ms-2 align-baseline" onClick={reload}>Try again</Button>
+      <section className="remember-block small text-muted" aria-label={t('remember.label')}>
+        {tributeErrorText(current.error, t, language)}
+        <Button variant="link" size="sm" className="p-0 ms-2 align-baseline" onClick={reload}>
+          {t('common.tryAgain')}
+        </Button>
       </section>
     );
   }
@@ -190,14 +222,15 @@ function RememberBlock({ personId, names, adminMode = false }) {
   const me = viewer ? data.me : null;
   const candleCount = data.candles.count;
   const candleLit = Boolean(me?.candle_burns_until);
-  const lighters = describeLighters(data.candles.names, candleCount, candleLit);
+  const lighters = describeLighters(data.candles.names, candleCount, candleLit, t);
   const pebbleLimited = Boolean(me?.next_pebble_at);
   const pebbles = showAll ? data.pebbles : data.pebbles.slice(0, FEED_SIZE);
-  const yahrzeit = data.yahrzeit ? describeYahrzeit(data.yahrzeit) : null;
+  const yahrzeit = data.yahrzeit ? describeYahrzeit(data.yahrzeit, t, language) : null;
 
   /**
-   * Places or edits a pebble, from the dialog. A refusal is turned into the
-   * words the dialog shows, and the dialog stays open.
+   * Places or edits a pebble, from the dialog. A refusal is passed back to
+   * the dialog, which shows it and stays open; the 30-day limit (409), which
+   * a pebble placed meanwhile in another tab can hit, also reloads the block.
    *
    * @param {{relation: string, message: string}} pebble What the dialog holds.
    */
@@ -207,15 +240,11 @@ function RememberBlock({ personId, names, adminMode = false }) {
       if (editing) await editPebble(editing.id, pebble);
       else await placePebble(personId, pebble);
     } catch (err) {
-      if (err instanceof TributeError && err.status === 409 && err.data?.next_pebble_at) {
-        reload();
-        throw new Error('You placed a pebble here in the last 30 days. You can place another on '
-          + `${formatDay(new Date(err.data.next_pebble_at))}.`, { cause: err });
-      }
+      if (err instanceof TributeError && err.status === 409) reload();
       throw err;
     }
     setPebbleDialog(null);
-    setNotice(editing ? 'Your pebble has been changed.' : 'Your pebble has been placed.');
+    setNotice({ key: editing ? 'remember.notices.changed' : 'remember.notices.placed' });
     reload();
   };
 
@@ -223,44 +252,44 @@ function RememberBlock({ personId, names, adminMode = false }) {
   const removePebble = async (pebble) => {
     try {
       await deletePebble(pebble.id);
-      setNotice('Your pebble has been deleted.');
+      setNotice({ key: 'remember.notices.deleted' });
       reload();
     } catch (err) {
-      setError(err.message);
+      setError(err);
       throw err;
     }
   };
 
   /** Takes someone's pebble off the record as an admin, then reloads the feed. */
   const removeAsAdmin = async (pebble) => {
-    setError('');
+    setError(null);
     try {
       await removePebbleAsAdmin(pebble.id);
-      setNotice('The pebble has been removed.');
+      setNotice({ key: 'remember.notices.removed' });
       reload();
     } catch (err) {
       // 404: it was already removed (by another admin, or its author deleted it).
       if (err instanceof TributeError && err.status === 404) reload();
-      else setError(err.message);
+      else setError(err);
       throw err;
     }
   };
 
   /** Lights a candle with one click. */
   const handleLight = async () => {
-    setError('');
+    setError(null);
     try {
       await lightCandle(personId);
-      setNotice(`You lit a candle for ${names.primary}.`);
+      setNotice({ key: 'remember.notices.lit', values: { name: names.primary } });
     } catch (err) {
       // 409: one was lit meanwhile (another tab); the reload shows it.
-      if (!(err instanceof TributeError && err.status === 409)) setError(err.message);
+      if (!(err instanceof TributeError && err.status === 409)) setError(err);
     }
     reload();
   };
 
   return (
-    <section className="remember-block" aria-label="Pebbles and candles">
+    <section className="remember-block" aria-label={t('remember.label')}>
       {/* The buttons (signed in) or the note that asks to sign in */}
       {me && (
         <>
@@ -270,42 +299,53 @@ function RememberBlock({ personId, names, adminMode = false }) {
               disabled={pebbleLimited}
               onClick={() => setPebbleDialog({ pebble: null, opened: Date.now() })}
             >
-              <PebbleIcon /> {pebbleLimited ? '✓ Pebble placed' : '+ Pebble'}
+              <PebbleIcon /> {pebbleLimited ? `✓ ${t('remember.pebblePlaced')}` : `+ ${t('remember.pebble')}`}
             </Button>
             {candleLit ? (
               <span className="remember-candle is-lit" role="status">
-                <CandleIcon lit /> <strong>Your candle is lit</strong>
-                <span className="remember-count"> · {candleCount} burning</span>
+                <CandleIcon lit /> <strong>{t('remember.candleIsLit')}</strong>
+                <span className="remember-count"> · {t('remember.burning', { count: candleCount })}</span>
               </span>
             ) : (
               <Button variant="light" className="remember-candle" onClick={handleLight}>
-                <CandleIcon lit={false} /> Light a candle
-                {candleCount > 0 && <span className="remember-count"> · {candleCount} burning</span>}
+                <CandleIcon lit={false} /> {t('remember.lightCandle')}
+                {candleCount > 0 && <span className="remember-count"> · {t('remember.burning', { count: candleCount })}</span>}
               </Button>
             )}
           </div>
           {(pebbleLimited || candleLit) && (
             <p className="remember-note">
-              {pebbleLimited && `You can place another pebble here on ${formatDay(new Date(me.next_pebble_at))}. `}
-              {candleLit && `Your candle burns until ${formatDay(new Date(me.candle_burns_until))}.`}
+              {pebbleLimited && `${t('remember.nextPebble', { date: formatDay(new Date(me.next_pebble_at), language) })} `}
+              {candleLit && t('remember.candleUntil', { date: formatDay(new Date(me.candle_burns_until), language) })}
             </p>
           )}
         </>
       )}
       {!me && data.sign_in && (
         <p className="remember-signin">
-          To place a pebble, light a candle, or set a yahrzeit reminder,{' '}
-          <button type="button" className="remember-signin-link" onClick={signIn} title="Sign in with Google">
-            sign in / sign up
-          </button>
+          <Trans
+            i18nKey="remember.signInNote"
+            t={t}
+            components={{
+              link: (
+                <button
+                  type="button"
+                  className="remember-signin-link"
+                  onClick={signIn}
+                  title={t('remember.signInTitle')}
+                />
+              ),
+            }}
+          />
         </p>
       )}
 
       {/* Who lit the candles burning (for a signed-out visitor, how many too) */}
       {candleCount > 0 && (
         <p className="remember-lighters">
-          {!me && <><CandleIcon size={16} /> {candleCount} {candleCount === 1 ? 'candle' : 'candles'} burning · </>}
-          {me ? 'Lit by ' : 'lit by '}{lighters}
+          {me
+            ? t('remember.litBy', { count: candleCount, lighters })
+            : <><CandleIcon size={16} /> {t('remember.burningLitBy', { count: candleCount, lighters })}</>}
         </p>
       )}
 
@@ -313,8 +353,15 @@ function RememberBlock({ personId, names, adminMode = false }) {
       {yahrzeit && (
         <div className="remember-yahrzeit">
           <div>
-            <div>Next yahrzeit: <strong>{yahrzeit.day}</strong></div>
-            <div className="small">{yahrzeit.hebrew} · begins at sunset the evening before</div>
+            <div>
+              <Trans
+                i18nKey="remember.nextYahrzeit"
+                t={t}
+                values={{ day: yahrzeit.day }}
+                components={{ strong: <strong /> }}
+              />
+            </div>
+            <div className="small">{t('remember.beginsAtSunset', { hebrew: yahrzeit.hebrew })}</div>
           </div>
           {me && (
             <Button
@@ -323,26 +370,28 @@ function RememberBlock({ personId, names, adminMode = false }) {
               className={`remember-reminder${me.subscribed ? ' is-on' : ''}`}
               onClick={() => setReminderDialog({ opened: Date.now() })}
             >
-              {me.subscribed ? '✓ Reminder on' : 'Remind me'}
+              {me.subscribed ? `✓ ${t('remember.reminderOn')}` : t('remember.remindMe')}
             </Button>
           )}
         </div>
       )}
       {!yahrzeit && me && (
-        <p className="remember-note">No date of death is on record that a yahrzeit can be kept from, so no reminder can be set.</p>
+        <p className="remember-note">{t('remember.noYahrzeit')}</p>
       )}
 
       {(notice || error) && (
-        <p className={`remember-notice${error ? ' is-error' : ''}`} role="status">{error || notice}</p>
+        <p className={`remember-notice${error ? ' is-error' : ''}`} role="status">
+          {error ? tributeErrorText(error, t, language) : t(notice.key, notice.values)}
+        </p>
       )}
 
       {/* The pebbles, newest first */}
       <div className="remember-feed">
         <div className="d-flex justify-content-between align-items-baseline">
-          <h4 className="h6 fw-semibold mb-0 d-flex align-items-center gap-2"><PebbleIcon size={18} /> Pebbles</h4>
+          <h4 className="h6 fw-semibold mb-0 d-flex align-items-center gap-2"><PebbleIcon size={18} /> {t('remember.pebbles')}</h4>
           <span className="small text-muted">{data.pebbles.length}</span>
         </div>
-        {data.pebbles.length === 0 && <p className="small text-muted mb-0 mt-1">No pebbles yet.</p>}
+        {data.pebbles.length === 0 && <p className="small text-muted mb-0 mt-1">{t('remember.noPebbles')}</p>}
         {pebbles.length > 0 && (
           <ul className="pebble-list">
             {pebbles.map((pebble) => (
@@ -358,7 +407,7 @@ function RememberBlock({ personId, names, adminMode = false }) {
         )}
         {data.pebbles.length > FEED_SIZE && (
           <Button variant="link" size="sm" className="remember-show-all" onClick={() => setShowAll((all) => !all)}>
-            {showAll ? 'Show fewer' : `Show all ${data.pebbles.length} pebbles`}
+            {showAll ? t('remember.showFewer') : t('remember.showAll', { count: data.pebbles.length })}
           </Button>
         )}
       </div>
@@ -385,7 +434,7 @@ function RememberBlock({ personId, names, adminMode = false }) {
           onStart={async () => { await startReminders(personId); reload(); }}
           onStop={async () => {
             await stopReminders(personId);
-            setNotice('Your yahrzeit reminders are off.');
+            setNotice({ key: 'remember.notices.remindersOff' });
             reload();
           }}
           onClose={() => setReminderDialog(null)}

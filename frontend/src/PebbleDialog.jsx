@@ -15,8 +15,12 @@
 
 import { useState } from 'react';
 import { Alert, Button, Form, Modal, Spinner } from 'react-bootstrap';
+import { Trans, useTranslation } from 'react-i18next';
 import { PebbleIcon } from './TributeIcons.jsx';
-import { MAX_MESSAGE_LENGTH, RELATIONS, relationLabel } from './tributes.js';
+import {
+  MAX_MESSAGE_LENGTH, RELATIONS, relationLabel, relationName, tributeErrorText,
+} from './tributes.js';
+import { useLanguage } from './useLanguage.js';
 
 /**
  * Renders the dialog. Give it a new `key` each time it opens, so the form
@@ -29,22 +33,25 @@ import { MAX_MESSAGE_LENGTH, RELATIONS, relationLabel } from './tributes.js';
  * @param {string} props.authorName The visitor's first name, for the preview line.
  * @param {{primary: string, secondary: ?string}} props.names The person's names (labels.js › personNames).
  * @param {function({relation: string, message: string}): Promise<void>} props.onSave
- *   Saves the pebble; rejects with the reason to show when the API refuses.
+ *   Saves the pebble; rejects with the API's refusal (a TributeError) to show.
  * @param {function(): void} props.onClose Closes the dialog without saving.
  * @returns {JSX.Element} The dialog.
  */
 function PebbleDialog({ show, pebble, authorName, names, onSave, onClose }) {
+  const { t } = useTranslation();
+  const language = useLanguage();
   const [relation, setRelation] = useState(pebble?.relation ?? '');
   const [message, setMessage] = useState(pebble?.message ?? '');
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
+  // The API's refusal, written out in the language of the moment.
+  const [error, setError] = useState(null);
   const editing = pebble !== null;
-  const label = relationLabel(relation);
+  const label = relationLabel(relation, t, language);
   // A message is read by the checker before the pebble is saved, so the
   // button says so while it waits; a pebble without one is saved at once.
   const checking = saving && message.trim() !== '';
-  let buttonText = editing ? 'Save changes' : 'Place pebble';
-  if (checking) buttonText = 'Checking your message…';
+  let buttonText = editing ? t('pebbleDialog.saveChanges') : t('pebbleDialog.place');
+  if (checking) buttonText = t('pebbleDialog.checking');
 
   /**
    * Hands the pebble to the record pane, which sends it to the API.
@@ -54,11 +61,11 @@ function PebbleDialog({ show, pebble, authorName, names, onSave, onClose }) {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setSaving(true);
-    setError('');
+    setError(null);
     try {
       await onSave({ relation, message: message.trim() });
     } catch (err) {
-      setError(err.message);
+      setError(err);
       setSaving(false);
     }
   };
@@ -71,13 +78,13 @@ function PebbleDialog({ show, pebble, authorName, names, onSave, onClose }) {
       aria-labelledby="pebble-dialog-title"
     >
       <Form onSubmit={handleSubmit}>
-        <Modal.Header closeButton>
+        <Modal.Header closeButton closeLabel={t('common.close')}>
           <div>
             <Modal.Title id="pebble-dialog-title" className="h5 d-flex align-items-center gap-2">
-              <PebbleIcon size={26} /> {editing ? 'Edit your pebble' : 'Place a pebble'}
+              <PebbleIcon size={26} /> {editing ? t('pebbleDialog.editTitle') : t('pebbleDialog.placeTitle')}
             </Modal.Title>
             <div className="small text-muted">
-              for {names.primary}
+              {t('pebbleDialog.forPerson', { name: names.primary })}
               {names.secondary && <> · <span dir="rtl" lang="he">{names.secondary}</span></>}
             </div>
           </div>
@@ -85,23 +92,23 @@ function PebbleDialog({ show, pebble, authorName, names, onSave, onClose }) {
         <Modal.Body>
           <Form.Group className="mb-3" controlId="pebble-relation">
             <Form.Label className="fw-semibold mb-1">
-              Your relationship <span className="fw-normal text-muted">(optional)</span>
+              {t('pebbleDialog.relationship')} <span className="fw-normal text-muted">({t('pebbleDialog.optional')})</span>
             </Form.Label>
             <Form.Select
               value={relation}
               onChange={(e) => setRelation(e.target.value)}
               disabled={saving}
             >
-              <option value="">Not given</option>
-              {RELATIONS.map((item) => (
-                <option key={item.key} value={item.key}>{item.label}</option>
+              <option value="">{t('pebbleDialog.notGiven')}</option>
+              {RELATIONS.map((key) => (
+                <option key={key} value={key}>{relationName(key, t)}</option>
               ))}
             </Form.Select>
           </Form.Group>
 
           <Form.Group className="mb-2" controlId="pebble-message">
             <Form.Label className="fw-semibold mb-1">
-              Message <span className="fw-normal text-muted">(optional)</span>
+              {t('pebbleDialog.message')} <span className="fw-normal text-muted">({t('pebbleDialog.optional')})</span>
             </Form.Label>
             <Form.Control
               as="textarea"
@@ -109,11 +116,11 @@ function PebbleDialog({ show, pebble, authorName, names, onSave, onClose }) {
               value={message}
               maxLength={MAX_MESSAGE_LENGTH}
               onChange={(e) => setMessage(e.target.value)}
-              placeholder="A memory, a prayer, or a few words for the family"
+              placeholder={t('pebbleDialog.messagePlaceholder')}
               disabled={saving}
             />
             <div className="d-flex justify-content-between gap-3 small text-muted mt-1">
-              <span>Messages are checked automatically before they appear.</span>
+              <span>{t('pebbleDialog.checkedNote')}</span>
               <span className="text-nowrap" aria-live="polite">
                 {message.length} / {MAX_MESSAGE_LENGTH}
               </span>
@@ -122,14 +129,20 @@ function PebbleDialog({ show, pebble, authorName, names, onSave, onClose }) {
 
           {/* How the pebble will appear on the record */}
           <div className="pebble-preview small">
-            <span className="fw-semibold">It will appear as:</span> {authorName || 'You'} placed a pebble
+            <span className="fw-semibold">{t('pebbleDialog.preview')}</span>{' '}
+            {/* As others will read it; "You placed" and "Ana placed" differ in Spanish */}
+            {authorName ? (
+              <Trans i18nKey="remember.pebbleBy" t={t} values={{ name: authorName }} components={{ strong: <span /> }} />
+            ) : (
+              <Trans i18nKey="remember.pebbleByMe" t={t} components={{ strong: <span /> }} />
+            )}
             {label && ` · ${label}`}
           </div>
 
-          {error && <Alert variant="warning" className="mt-3 mb-0">{error}</Alert>}
+          {error && <Alert variant="warning" className="mt-3 mb-0">{tributeErrorText(error, t, language)}</Alert>}
         </Modal.Body>
         <Modal.Footer>
-          <Button variant="outline-secondary" onClick={onClose} disabled={saving}>Cancel</Button>
+          <Button variant="outline-secondary" onClick={onClose} disabled={saving}>{t('common.cancel')}</Button>
           <Button type="submit" className="remember-primary" disabled={saving}>
             {saving && <Spinner animation="border" size="sm" className="me-2" />}
             {buttonText}

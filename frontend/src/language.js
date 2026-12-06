@@ -12,8 +12,9 @@
  * so that it can be tested on its own. `useLanguage.js` reads the language
  * from the current URL inside a component.
  *
- * Only the landing and privacy pages are translated for now; the others stay in
- * English until their features are complete (team decision, 2026-11-15).
+ * Every page is in English and Spanish. Every link and address change inside
+ * the site keeps the language (pageLink, landingLink, withLanguage), and so
+ * do links to a record (recordLinks.js) and signing in and out (auth.js).
  * Hebrew is still to come. Adding it means one more entry in LANGUAGES, a
  * he.json file in locales/, and Bootstrap's right-to-left stylesheet.
  */
@@ -27,11 +28,13 @@ export const DEFAULT_LANGUAGE = 'en';
 /**
  * The languages of the toggle, in the order shown (the wireframes put ES
  * first). Windows draws flag emoji as two letters ("AR", "US"), which is why
- * the toggle always shows the short label beside the flag.
+ * the toggle always shows the short label beside the flag. `locale` is the
+ * one the browser writes dates in (Intl), e.g. "21 May 2027" in en-GB and
+ * "21 de mayo de 2027" in es-AR.
  */
 export const LANGUAGES = [
-  { code: 'es', flag: '🇦🇷', label: 'ES', name: 'Español' },
-  { code: 'en', flag: '🇺🇸', label: 'EN', name: 'English' },
+  { code: 'es', flag: '🇦🇷', label: 'ES', name: 'Español', locale: 'es-AR' },
+  { code: 'en', flag: '🇺🇸', label: 'EN', name: 'English', locale: 'en-GB' },
 ];
 
 /**
@@ -42,6 +45,18 @@ export const LANGUAGES = [
  */
 export function isSupportedLanguage(code) {
   return LANGUAGES.some((language) => language.code === code);
+}
+
+/**
+ * Gives the locale the browser writes dates in for a language.
+ *
+ * @param {string} code A language code, e.g. "es".
+ * @returns {string} Its locale, e.g. "es-AR"; English's for an unknown code.
+ */
+export function dateLocale(code) {
+  const language = LANGUAGES.find((item) => item.code === code)
+    ?? LANGUAGES.find((item) => item.code === DEFAULT_LANGUAGE);
+  return language.locale;
 }
 
 /**
@@ -98,4 +113,20 @@ export function pageLink(pathname, language) {
  */
 export function landingLink(id, language) {
   return { ...pageLink('/', language), hash: `#${id}` };
+}
+
+/**
+ * Adds the language to a path of the site that may already have a query,
+ * for `navigate` and links built as strings. Any `lang` the path holds is
+ * replaced.
+ *
+ * @param {string} path The path, e.g. "/explore?q=Eva".
+ * @param {string} language The language code, e.g. "es".
+ * @returns {string} The path in that language, e.g. "/explore?q=Eva&lang=es";
+ *   for the default language, the path without `lang`.
+ */
+export function withLanguage(path, language) {
+  const [pathname, query = ''] = path.split('?');
+  const search = setLanguageParam(new URLSearchParams(query), language).toString();
+  return search ? `${pathname}?${search}` : pathname;
 }

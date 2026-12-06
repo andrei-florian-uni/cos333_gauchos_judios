@@ -2,10 +2,13 @@
  * The sign-in control (N9, A1), at the right of the explore page's header: a
  * "Sign in" button or, once signed in, the visitor's name and sign-out. For
  * admin accounts, it opens a menu with "View as a visitor" and "Sign out".
+ * Its words, and the notices about signing in (auth.js keeps their codes),
+ * come from the locale files under `signIn.`.
  */
 
 import { useEffect, useState } from 'react';
 import { Alert, Dropdown } from 'react-bootstrap';
+import { useTranslation } from 'react-i18next';
 import { dismissMessage, isSignInAvailable, signIn, signOut } from './auth.js';
 import { useAuth } from './useAuth.js';
 
@@ -19,6 +22,7 @@ import { useAuth } from './useAuth.js';
  * @returns {JSX.Element} The control.
  */
 function SignInButton({ adminMode = false, onToggleAdminMode = null }) {
+  const { t } = useTranslation();
   const { session, message } = useAuth();
   const [available, setAvailable] = useState(false);
 
@@ -42,36 +46,42 @@ function SignInButton({ adminMode = false, onToggleAdminMode = null }) {
             <div className="px-3 py-2 border-bottom">
               <div className="d-flex align-items-center gap-2">
                 <span className="fw-semibold">{displayName}</span>
-                <span className="admin-pill-small">ADMIN</span>
+                <span className="admin-pill-small">{t('signIn.adminPill')}</span>
               </div>
               <div className="small text-muted">{session.user.email}</div>
             </div>
             {onToggleAdminMode && (
               <Dropdown.Item onClick={onToggleAdminMode}>
-                {adminMode ? 'View as a visitor' : 'Return to admin mode'}
+                {adminMode ? t('signIn.viewAsVisitor') : t('signIn.returnToAdmin')}
               </Dropdown.Item>
             )}
             <Dropdown.Divider />
-            <Dropdown.Item onClick={signOut}>Sign out</Dropdown.Item>
+            <Dropdown.Item onClick={signOut}>{t('signIn.signOut')}</Dropdown.Item>
           </Dropdown.Menu>
         </Dropdown>
       )}
       {session && !isAdmin && (
         <>
-          <span className="sign-in-name" title={`Signed in as ${session.user.email}`}>
+          <span className="sign-in-name" title={t('signIn.signedInAs', { email: session.user.email })}>
             {displayName}
           </span>
-          <button type="button" className="sign-in-button" onClick={signOut}>Sign out</button>
+          <button type="button" className="sign-in-button" onClick={signOut}>{t('signIn.signOut')}</button>
         </>
       )}
       {!session && available && (
-        <button type="button" className="sign-in-button" onClick={signIn} title="Sign in with Google">
-          Sign in
+        <button type="button" className="sign-in-button" onClick={signIn} title={t('remember.signInTitle')}>
+          {t('signIn.signIn')}
         </button>
       )}
       {message && (
-        <Alert variant="warning" className="sign-in-message" dismissible onClose={dismissMessage}>
-          {message}
+        <Alert
+          variant="warning"
+          className="sign-in-message"
+          dismissible
+          closeLabel={t('common.closeAlert')}
+          onClose={dismissMessage}
+        >
+          {t(`signIn.messages.${message}`)}
         </Alert>
       )}
     </div>

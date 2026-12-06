@@ -15,7 +15,11 @@
  * searched, is filtered here by `passesFilters`, which follows the API's rule:
  * a date worked out from a Hebrew date or an age at death passes when its
  * range of years touches the years chosen.
+ *
+ * The chips' words come from the locale files (`filters.range`,
+ * `filters.chips`), through the i18next `t` the functions are given.
  */
+import { sectionName } from './labels.js';
 
 /** The filter parameters, in the order they are written to the URL and the API. */
 export const FILTER_KEYS = ['birth_from', 'birth_to', 'death_from', 'death_to', 'section', 'row'];
@@ -45,10 +49,13 @@ export const BIRTH_SLIDER = { min: 1820, max: 1980 };
  */
 export const DEATH_SLIDER = { min: 1880, max: 2030 };
 
-/** The sections a visitor can choose. The men's section is not documented yet. */
+/**
+ * The sections a visitor can choose, named in the filters by labels.js ›
+ * sectionName (short). The men's section is not documented yet.
+ */
 export const SECTIONS = [
-  { value: 'women', label: 'Women' },
-  { value: 'children', label: 'Children' },
+  { value: 'women' },
+  { value: 'children' },
 ];
 
 /**
@@ -120,13 +127,14 @@ export function clearFilters(filters, keys) {
  *
  * @param {string} from The earliest year, or '' for no lower bound.
  * @param {string} to The latest year, or '' for no upper bound.
+ * @param {function} t i18next's translation function.
  * @returns {string} The range in words.
  */
-export function describeYearRange(from, to) {
+export function describeYearRange(from, to, t) {
   if (from && to) return `${from}–${to}`;
-  if (from) return `${from} or later`;
-  if (to) return `${to} or earlier`;
-  return 'Any';
+  if (from) return t('filters.range.from', { year: from });
+  if (to) return t('filters.range.to', { year: to });
+  return t('filters.any');
 }
 
 /**
@@ -134,25 +142,26 @@ export function describeYearRange(from, to) {
  * year range is one chip, whichever of its ends are set.
  *
  * @param {object} filters The filters, as returned by readFilters.
+ * @param {function} t i18next's translation function.
  * @returns {Array<{label: string, keys: string[]}>} Each chip's text, and the
  *   filter keys that removing the chip clears.
  */
-export function describeFilters(filters) {
+export function describeFilters(filters, t) {
   const chips = [];
   if (filters.birth_from || filters.birth_to) {
-    chips.push({ label: `Born ${describeYearRange(filters.birth_from, filters.birth_to)}`,
+    chips.push({ label: t('filters.chips.born', { range: describeYearRange(filters.birth_from, filters.birth_to, t) }),
                  keys: ['birth_from', 'birth_to'] });
   }
   if (filters.death_from || filters.death_to) {
-    chips.push({ label: `Died ${describeYearRange(filters.death_from, filters.death_to)}`,
+    chips.push({ label: t('filters.chips.died', { range: describeYearRange(filters.death_from, filters.death_to, t) }),
                  keys: ['death_from', 'death_to'] });
   }
   if (filters.section) {
-    const section = SECTIONS.find((option) => option.value === filters.section);
-    chips.push({ label: `Section: ${section ? section.label : filters.section}`, keys: ['section'] });
+    chips.push({ label: t('filters.chips.section', { section: sectionName(filters.section, t, true) }),
+                 keys: ['section'] });
   }
   if (filters.row) {
-    chips.push({ label: `Row: ${filters.row}`, keys: ['row'] });
+    chips.push({ label: t('filters.chips.row', { row: filters.row }), keys: ['row'] });
   }
   return chips;
 }

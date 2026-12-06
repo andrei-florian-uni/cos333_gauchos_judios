@@ -7,45 +7,67 @@
  * carries their access token, so the answer says what they have done there.
  * Every write goes through `authorizedFetch` (auth.js), which renews an
  * expired access token and asks once more.
+ *
+ * Failures are TributeErrors named by a code (the API's `code`, e.g.
+ * 'pebble_limit', or one of this module's), which `tributeErrorText` writes
+ * out in the visitor's language. The helpers that write things out take
+ * i18next's `t`, and the language for dates (locale files, `remember.`).
  */
 
-import { API_URL } from './api.js';
+import { API_URL, errorText } from './api.js';
 import { authorizedFetch, getAuthState } from './auth.js';
+import { dateLocale } from './language.js';
 import { formatHebrewDate } from './recordDates.js';
 
 /**
  * The relations a pebble's author can choose, in the order offered, as the
- * API stores them (backend/tributes.py › RELATIONS, which must agree) with
- * the words the record shows.
+ * API stores them (backend/tributes.py › RELATIONS, which must agree). The
+ * locale files hold their words (remember.relations.<key>).
  */
 export const RELATIONS = [
-  { key: 'child', label: 'Child' },
-  { key: 'grandchild', label: 'Grandchild' },
-  { key: 'great_grandchild', label: 'Great-grandchild' },
-  { key: 'other_relative', label: 'Other relative' },
-  { key: 'family_friend', label: 'Friend of the family' },
-  { key: 'other', label: 'Other' },
+  'child', 'grandchild', 'great_grandchild', 'other_relative', 'family_friend', 'other',
 ];
 
 /** The longest message a pebble can carry, in characters (as the API allows). */
 export const MAX_MESSAGE_LENGTH = 500;
 
-const LOAD_FAILED = 'Pebbles and candles could not be loaded.';
-const SAVE_FAILED = 'That did not work. Please try again.';
+const LOAD_FAILED = 'tributes_load_failed';
+const REQUEST_FAILED = 'request_failed';
+const SIGN_IN_AGAIN = 'sign_in_again';
 
-/** An answer from the API that is not a success, with the API's own words and data. */
+/** An answer from the API that is not a success, with its code and data. */
 export class TributeError extends Error {
   /**
-   * @param {string} message What to tell the visitor.
+   * @param {string} code What went wrong: the API's code (e.g. 'pebble_limit')
+   *   or one of this module's ('tributes_load_failed', 'request_failed',
+   *   'sign_in_again').
    * @param {number} status The HTTP status, or 0 when the API could not be reached.
    * @param {?object} data The answer's JSON, e.g. { next_pebble_at } for a 409.
    */
-  constructor(message, status, data = null) {
-    super(message);
+  constructor(code, status, data = null) {
+    super(code);
     this.name = 'TributeError';
+    this.code = code;
     this.status = status;
     this.data = data;
   }
+}
+
+/**
+ * Writes out what went wrong with a request, in the visitor's language,
+ * with the date the answer gives where the message names one (the next
+ * pebble, the candle going out, the end of a block on messages).
+ *
+ * @param {Error} error A TributeError, or any other error.
+ * @param {function} t i18next's translation function.
+ * @param {string} language The language code, for the date.
+ * @returns {string} The message.
+ */
+export function tributeErrorText(error, t, language) {
+  const data = error?.data ?? {};
+  const moment = data.next_pebble_at || data.burns_until || data.blocked_until;
+  const date = moment ? formatDay(new Date(moment), language) : '';
+  return errorText(t, error?.code ?? REQUEST_FAILED, { date });
 }
 
 /**
@@ -70,7 +92,7 @@ async function readJson(response) {
  * @param {?object} [body] The JSON body, if any.
  * @returns {Promise<?object>} The answer's JSON (null for 204).
  * @throws {TributeError} When the API cannot be reached or refuses the request;
- *   its message is the API's explanation when there is one.
+ *   its code is the API's when there is one.
  */
 async function send(path, method, body = null) {
   const options = { method };
@@ -82,12 +104,12 @@ async function send(path, method, body = null) {
   try {
     response = await authorizedFetch(path, options);
   } catch {
-    throw new TributeError(SAVE_FAILED, 0);
+    throw new TributeError(REQUEST_FAILED, 0);
   }
   const data = await readJson(response);
   if (!response.ok) {
-    const message = response.status === 401 ? 'Please sign in again.' : (data?.error || SAVE_FAILED);
-    throw new TributeError(message, response.status, data);
+    const code = response.status === 401 ? SIGN_IN_AGAIN : (data?.code || REQUEST_FAILED);
+    throw new TributeError(code, response.status, data);
   }
   return data;
 }
@@ -216,11 +238,11 @@ export async function unsubscribeLink(token, confirm) {
     response = await fetch(`${API_URL}/api/unsubscribe/${encodeURIComponent(token)}`,
       { method: confirm ? 'POST' : 'GET' });
   } catch {
-    throw new TributeError(SAVE_FAILED, 0);
+    throw new TributeError(REQUEST_FAILED, 0);
   }
   if (response.status === 404) return null;
   const data = await readJson(response);
-  if (!response.ok || !data) throw new TributeError(data?.error || SAVE_FAILED, response.status);
+  if (!response.ok || !data) throw new TributeError(data?.code || REQUEST_FAILED, response.status);
   return data;
 }
 
@@ -229,25 +251,40 @@ export async function unsubscribeLink(token, confirm) {
 // ═════════════════════════════════════════════════════════════════════════════
 
 /**
- * The words for a relation key.
+ * The words for a relation key, as the pebble dialog offers them ("Grandchild").
  *
  * @param {?string} key A key of RELATIONS, or null.
- * @returns {?string} Its label in lower case, as in "placed a pebble · grandchild", or null.
+ * @param {function} t i18next's translation function.
+ * @returns {?string} Its label, or null for no relation or an unknown one.
  */
-export function relationLabel(key) {
-  const relation = RELATIONS.find((item) => item.key === key);
-  return relation ? relation.label.toLowerCase() : null;
+export function relationName(key, t) {
+  return RELATIONS.includes(key) ? t(`remember.relations.${key}`) : null;
 }
 
 /**
- * Writes out a day, e.g. "21 May 2027", or with its weekday "Friday 21 May 2027".
+ * The words for a relation key, as a pebble on the record shows them.
+ *
+ * @param {?string} key A key of RELATIONS, or null.
+ * @param {function} t i18next's translation function.
+ * @param {string} language The language code, for the lower case.
+ * @returns {?string} Its label in lower case, as in "placed a pebble · grandchild", or null.
+ */
+export function relationLabel(key, t, language) {
+  const name = relationName(key, t);
+  return name ? name.toLocaleLowerCase(dateLocale(language)) : null;
+}
+
+/**
+ * Writes out a day, e.g. "21 May 2027", or with its weekday "Friday 21 May
+ * 2027" ("21 de mayo de 2027", "viernes, 21 de mayo de 2027" in Spanish).
  *
  * @param {Date} day The day.
+ * @param {string} language The language code, e.g. "es".
  * @param {boolean} [withWeekday] Whether to start with the weekday.
  * @returns {string} The day in words.
  */
-export function formatDay(day, withWeekday = false) {
-  return day.toLocaleDateString('en-GB', {
+export function formatDay(day, language, withWeekday = false) {
+  return day.toLocaleDateString(dateLocale(language), {
     weekday: withWeekday ? 'long' : undefined, day: 'numeric', month: 'long', year: 'numeric',
   });
 }
@@ -270,52 +307,60 @@ export function parseCalendarDate(text) {
  * "3 Oct" this year, "3 Oct 2025" before.
  *
  * @param {string} timestamp An ISO 8601 time from the API.
+ * @param {function} t i18next's translation function.
+ * @param {string} language The language code, for the date.
  * @param {Date} [now] The present, for tests.
  * @returns {string} The date in words.
  */
-export function describePlaced(timestamp, now = new Date()) {
+export function describePlaced(timestamp, t, language, now = new Date()) {
   const placed = new Date(timestamp);
   const startOfDay = (moment) => new Date(moment.getFullYear(), moment.getMonth(), moment.getDate());
   const days = Math.round((startOfDay(now) - startOfDay(placed)) / 86400000);
-  if (days === 0) return 'today';
-  if (days === 1) return 'yesterday';
-  return placed.toLocaleDateString('en-GB', {
+  if (days === 0) return t('remember.today');
+  if (days === 1) return t('remember.yesterday');
+  return placed.toLocaleDateString(dateLocale(language), {
     day: 'numeric', month: 'short', year: placed.getFullYear() === now.getFullYear() ? undefined : 'numeric',
   });
 }
 
 /**
  * Says who lit the candles burning, like a "like": "Ana", "Ana and Marcos",
- * "you, Ana and 22 others" (after "Lit by").
+ * "you, Ana and 22 others" (after "Lit by"); in Spanish "Ana y Marcos",
+ * "vos, Ana y 22 personas más".
  *
  * @param {string[]} names The first names of those who lit them, newest first,
  *   without the visitor's own.
  * @param {number} count How many are burning, the visitor's own included.
  * @param {boolean} mine Whether one of them is the visitor's.
+ * @param {function} t i18next's translation function.
  * @returns {string} The sentence's subject, or '' when none burns.
  */
-export function describeLighters(names, count, mine) {
-  const shown = [...(mine ? ['you'] : []), ...names.filter(Boolean)].slice(0, 2);
+export function describeLighters(names, count, mine, t) {
+  const shown = [...(mine ? [t('remember.lighters.you')] : []), ...names.filter(Boolean)].slice(0, 2);
   const others = count - shown.length;
-  if (shown.length === 0) return count > 0 ? `${count} ${count === 1 ? 'visitor' : 'visitors'}` : '';
-  if (others <= 0) return shown.join(' and ');
-  return `${shown.join(', ')} and ${others} ${others === 1 ? 'other' : 'others'}`;
+  if (shown.length === 0) return count > 0 ? t('remember.lighters.visitors', { count }) : '';
+  if (others <= 0) {
+    return shown.length === 1 ? shown[0] : t('remember.lighters.pair', { first: shown[0], second: shown[1] });
+  }
+  return t('remember.lighters.withOthers', { names: shown.join(', '), count: others });
 }
 
 /**
  * Writes out a yahrzeit: its civil day, its Hebrew date and the evening before.
  *
  * @param {object} yahrzeit The API's yahrzeit: civil_date, hebrew_day, hebrew_month, hebrew_year.
+ * @param {function} t i18next's translation function.
+ * @param {string} language The language code, for the civil dates.
  * @returns {{day: string, hebrew: string, eve: string}} The day with its
  *   weekday, the Hebrew date, and the day before (when the reminder comes and
  *   the yahrzeit begins at sunset).
  */
-export function describeYahrzeit(yahrzeit) {
+export function describeYahrzeit(yahrzeit, t, language) {
   const day = parseCalendarDate(yahrzeit.civil_date);
   const eve = new Date(day.getFullYear(), day.getMonth(), day.getDate() - 1);
   return {
-    day: formatDay(day, true),
-    hebrew: formatHebrewDate(yahrzeit.hebrew_day, yahrzeit.hebrew_month, yahrzeit.hebrew_year),
-    eve: formatDay(eve, true),
+    day: formatDay(day, language, true),
+    hebrew: formatHebrewDate(yahrzeit.hebrew_day, yahrzeit.hebrew_month, yahrzeit.hebrew_year, t),
+    eve: formatDay(eve, language, true),
   };
 }
