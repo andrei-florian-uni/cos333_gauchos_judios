@@ -5,8 +5,12 @@
  * relationship, chosen from a fixed list (tributes.js › RELATIONS), and a
  * message of up to 500 characters, with a counter. A line under the form
  * shows how the pebble will appear on the record. The API checks the tribute
- * rules; when it refuses (the 30-day limit, a message the checker turns
- * down), its reason shows in the dialog and the form stays filled in.
+ * rules, and the AI Comment Checker reads any message before it appears
+ * (backend/message_check.py), which can take a few seconds: meanwhile the
+ * fields are locked and the button reads "Checking your message…". When the
+ * API refuses (the 30-day limit, a message the checker turns down, a checker
+ * that cannot be reached), its reason shows in the dialog and the form stays
+ * filled in.
  */
 
 import { useState } from 'react';
@@ -36,6 +40,11 @@ function PebbleDialog({ show, pebble, authorName, names, onSave, onClose }) {
   const [error, setError] = useState('');
   const editing = pebble !== null;
   const label = relationLabel(relation);
+  // A message is read by the checker before the pebble is saved, so the
+  // button says so while it waits; a pebble without one is saved at once.
+  const checking = saving && message.trim() !== '';
+  let buttonText = editing ? 'Save changes' : 'Place pebble';
+  if (checking) buttonText = 'Checking your message…';
 
   /**
    * Hands the pebble to the record pane, which sends it to the API.
@@ -55,7 +64,12 @@ function PebbleDialog({ show, pebble, authorName, names, onSave, onClose }) {
   };
 
   return (
-    <Modal show={show} onHide={onClose} centered aria-labelledby="pebble-dialog-title">
+    <Modal
+      show={show}
+      onHide={() => { if (!saving) onClose(); }}
+      centered
+      aria-labelledby="pebble-dialog-title"
+    >
       <Form onSubmit={handleSubmit}>
         <Modal.Header closeButton>
           <div>
@@ -73,7 +87,11 @@ function PebbleDialog({ show, pebble, authorName, names, onSave, onClose }) {
             <Form.Label className="fw-semibold mb-1">
               Your relationship <span className="fw-normal text-muted">(optional)</span>
             </Form.Label>
-            <Form.Select value={relation} onChange={(e) => setRelation(e.target.value)}>
+            <Form.Select
+              value={relation}
+              onChange={(e) => setRelation(e.target.value)}
+              disabled={saving}
+            >
               <option value="">Not given</option>
               {RELATIONS.map((item) => (
                 <option key={item.key} value={item.key}>{item.label}</option>
@@ -92,9 +110,13 @@ function PebbleDialog({ show, pebble, authorName, names, onSave, onClose }) {
               maxLength={MAX_MESSAGE_LENGTH}
               onChange={(e) => setMessage(e.target.value)}
               placeholder="A memory, a prayer, or a few words for the family"
+              disabled={saving}
             />
-            <div className="d-flex justify-content-end small text-muted mt-1" aria-live="polite">
-              {message.length} / {MAX_MESSAGE_LENGTH}
+            <div className="d-flex justify-content-between gap-3 small text-muted mt-1">
+              <span>Messages are checked automatically before they appear.</span>
+              <span className="text-nowrap" aria-live="polite">
+                {message.length} / {MAX_MESSAGE_LENGTH}
+              </span>
             </div>
           </Form.Group>
 
@@ -110,7 +132,7 @@ function PebbleDialog({ show, pebble, authorName, names, onSave, onClose }) {
           <Button variant="outline-secondary" onClick={onClose} disabled={saving}>Cancel</Button>
           <Button type="submit" className="remember-primary" disabled={saving}>
             {saving && <Spinner animation="border" size="sm" className="me-2" />}
-            {editing ? 'Save changes' : 'Place pebble'}
+            {buttonText}
           </Button>
         </Modal.Footer>
       </Form>

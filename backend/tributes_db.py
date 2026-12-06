@@ -10,7 +10,7 @@ and fill in the yahrzeit dates:
     python backend/tributes_db.py
 """
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from uuid import UUID
 
 import psycopg
@@ -25,6 +25,8 @@ import yahrzeit
 SCHEMA          = db.BACKEND_DIR / "tributes_schema.sql"
 PEBBLE_INTERVAL = timedelta(days=30)            # one pebble per user per person this often
 CANDLE_LIFETIME = timedelta(days=30)            # how long a candle burns
+REFUSALS_TO_BLOCK = 5                           # refused messages within MESSAGE_BLOCK that block…
+MESSAGE_BLOCK   = timedelta(days=1)             # …a user's messages for this long
 TABLES          = ("app_user", "tribute", "subscription", "yahrzeit")
 
 TABLES_READY_SQL = """
@@ -60,6 +62,17 @@ LAST_PEBBLE_SQL = """
       FROM tribute
      WHERE user_id = %s AND person_id = %s AND kind = 'pebble' AND status <> 'rejected'
        AND created_at > now() - %s
+"""
+# A user's refused messages recent enough to block their messages now: a
+# block lasts MESSAGE_BLOCK from a refusal that ends a run of
+# REFUSALS_TO_BLOCK within MESSAGE_BLOCK, so two spans of it reach back far
+# enough. Only a new pebble's refusal is kept (a refused edit saves nothing).
+RECENT_REFUSALS_SQL = """
+    SELECT created_at
+      FROM tribute
+     WHERE user_id = %s AND kind = 'pebble' AND status = 'rejected'
+       AND created_at > now() - %s
+     ORDER BY created_at
 """
 OWN_CANDLE_SQL = """
     SELECT max(created_at) AS created_at
@@ -173,6 +186,31 @@ def last_counted_pebble(conn: psycopg.Connection, user_id: str | UUID,
     towards the limit (within PEBBLE_INTERVAL, not rejected), or None."""
     row = conn.execute(LAST_PEBBLE_SQL, (user_id, person_id, PEBBLE_INTERVAL)).fetchone()
     return row["created_at"]
+
+
+def block_end(refusals: list[datetime], now: datetime) -> datetime | None:
+    """Return when a block on a user's messages ends, or None when they are not blocked.
+
+    REFUSALS_TO_BLOCK refused messages within MESSAGE_BLOCK of each other
+    block the user's messages for MESSAGE_BLOCK from the last of them (the
+    team's decision D2: five refusals block an account for a day).
+
+    Args:
+        refusals: when the user's messages were refused, oldest first.
+        now: the current time, with a time zone like the refusals.
+    """
+    end = None
+    for last in range(REFUSALS_TO_BLOCK - 1, len(refusals)):
+        first = last - (REFUSALS_TO_BLOCK - 1)
+        if refusals[last] - refusals[first] <= MESSAGE_BLOCK:
+            end = refusals[last] + MESSAGE_BLOCK
+    return end if end is not None and end > now else None
+
+
+def messages_blocked_until(conn: psycopg.Connection, user_id: str | UUID) -> datetime | None:
+    """Return when the block on a user's messages ends, or None when they may write one."""
+    rows = conn.execute(RECENT_REFUSALS_SQL, (user_id, 2 * MESSAGE_BLOCK)).fetchall()
+    return block_end([row["created_at"] for row in rows], datetime.now(timezone.utc))
 
 
 def own_burning_candle(conn: psycopg.Connection, user_id: str | UUID,

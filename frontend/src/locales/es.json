@@ -161,7 +161,7 @@
   },
   "privacy": {
     "heading": "Privacidad",
-    "updated": "Última actualización: 1 de diciembre de 2026",
+    "updated": "Última actualización: 2 de diciembre de 2026",
     "intro": "Los Gauchos Judíos es un archivo público del cementerio judío de Colonia Lucienville, creado por un equipo de estudiantes de la Universidad de Princeton. En esta página te contamos qué datos recibe el sitio sobre quienes lo visitan y qué hace con ellos.",
     "sections": {
       "visiting": {
@@ -193,7 +193,7 @@
           "candles": "cada vela y cuándo la encendiste",
           "reminders": "las personas cuyos recordatorios de yahrzeit pediste"
         },
-        "p2": "Las piedritas son públicas: cualquiera puede leer tu nombre de pila, tu relación con la persona y tu mensaje. Mientras una vela está encendida (30 días), cualquiera puede ver que la encendiste vos. Si no publicamos un mensaje, lo guardamos pero no lo mostramos, y lo mismo pasa con una piedrita que los administradores del sitio quitan por ser dañina o inapropiada. Por favor, no escribas en un mensaje datos privados tuyos ni de otras personas.",
+        "p2": "Las piedritas son públicas: cualquiera puede leer tu nombre de pila, tu relación con la persona y tu mensaje. Antes de que un mensaje aparezca, lo enviamos junto con la relación que elegiste, pero sin tu nombre ni tu correo, a Anthropic, cuyo modelo de IA Claude verifica que sea apropiado para un memorial. Mientras una vela está encendida (30 días), cualquiera puede ver que la encendiste vos. Si no publicamos un mensaje, lo guardamos pero no lo mostramos, y lo mismo pasa con una piedrita que los administradores del sitio quitan por ser dañina o inapropiada. Por favor, no escribas en un mensaje datos privados tuyos ni de otras personas.",
         "p3": "Podés editar o eliminar tus propias piedritas en el registro. Cada correo de recordatorio incluye un enlace para dejar de recibir esos recordatorios, y también podés cancelarlos en el registro."
       },
       "browser": {
@@ -209,7 +209,8 @@
           "render": "Render, que aloja el sitio y su servidor",
           "neon": "Neon, que aloja la base de datos",
           "cloudinary": "Cloudinary, que envía las fotografías de las lápidas a tu navegador",
-          "resend": "Resend, que envía los correos de recordatorio"
+          "resend": "Resend, que envía los correos de recordatorio",
+          "anthropic": "Anthropic, que revisa los mensajes de las piedritas antes de publicarlos"
         }
       },
       "choices": {
