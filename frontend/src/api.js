@@ -38,7 +38,7 @@ const SEARCH_LIMIT = 1000;
  *   does not answer with JSON; an AbortError when `signal` cancels the request.
  */
 export async function searchArchive(query, filters, signal) {
-  // e.g. /api/search?q=Eva&death_from=1920&section=women&limit=1000;
+  // e.g. /api/search?q=Eva&death_from=1920§ion=women&limit=1000;
   // URLSearchParams encodes each value.
   const params = searchParamsFor(query, filters);
   params.set('limit', String(SEARCH_LIMIT));
@@ -123,18 +123,19 @@ export async function getRecord(ref) {
 }
 
 /**
- * Updates a person's fields as a signed-in admin (A3, A4).
+ * Sends an admin person write (PUT or POST) and unwraps the saved person row.
  *
- * @param {string} personId The person's UUID.
- * @param {object} payload The edited person fields.
- * @returns {Promise<object>} The updated person row from the server.
+ * @param {string} path The admin endpoint path.
+ * @param {'PUT'|'POST'} method The HTTP method.
+ * @param {object} payload The person fields from the admin form.
+ * @returns {Promise<object>} The saved person row from the server.
  * @throws {Error} With optional `fields` map when validation fails or the server errors.
  */
-export async function updatePerson(personId, payload) {
+async function savePersonRequest(path, method, payload) {
   let response;
   try {
-    response = await authorizedFetch(`/admin/persons/${encodeURIComponent(personId)}`, {
-      method: 'PUT',
+    response = await authorizedFetch(path, {
+      method,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
@@ -153,4 +154,28 @@ export async function updatePerson(personId, payload) {
     throw error;
   }
   return data.person;
+}
+
+/**
+ * Updates a person's fields as a signed-in admin (A3, A4).
+ *
+ * @param {string} personId The person's UUID.
+ * @param {object} payload The edited person fields.
+ * @returns {Promise<object>} The updated person row from the server.
+ * @throws {Error} With optional `fields` map when validation fails or the server errors.
+ */
+export function updatePerson(personId, payload) {
+  return savePersonRequest(`/admin/persons/${encodeURIComponent(personId)}`, 'PUT', payload);
+}
+
+/**
+ * Creates a new person on a grave (e.g. a photo-only stone) as a signed-in admin.
+ *
+ * @param {string} ref The grave's reference, e.g. "W-12-4".
+ * @param {object} payload The new person fields.
+ * @returns {Promise<object>} The created person row from the server.
+ * @throws {Error} With optional `fields` map when validation fails or the server errors.
+ */
+export function createPerson(ref, payload) {
+  return savePersonRequest(`/admin/graves/${encodeURIComponent(ref)}/persons`, 'POST', payload);
 }

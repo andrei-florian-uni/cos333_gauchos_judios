@@ -21,8 +21,8 @@
  * link to the record (N5, recordLinks.js).
  *
  * In admin mode (A3, A4) a person's additional details become the editable
- * AdminRecordForm; the rest of the record stays as it is. A photo-only record
- * stays read-only.
+ * AdminRecordForm; on a photo-only record it opens a blank form to add a
+ * person, while the rest of the record stays as it is.
  */
 
 import { useEffect, useState } from 'react';
@@ -125,7 +125,7 @@ function ShareButton({ record }) {
  * @param {boolean} [props.adminMode] Whether an admin is editing records.
  * @param {number} [props.editVersion] Goes up after each save, so that the form
  *   and the Remember block (whose yahrzeit may have moved) start afresh.
- * @param {?function(object, Array<object>): void} [props.onPersonSaved] Called after a save.
+ * @param {?function(object, Array<object>, boolean): void} [props.onPersonSaved] Called after a save.
  * @param {?function(Array<object>): void} [props.onChangesUpdate] Told of the unsaved changes.
  * @param {?object} [props.saveActionRef] Ref the form fills with `{ save }`.
  * @returns {JSX.Element} The record pane.
@@ -213,7 +213,7 @@ function RecordPane({
         <div className="flex-grow-1 min-w-0">
           <div className="record-dates">
             {years !== '—' && <span>{years}</span>}
-            {years !== '—' && hebrewDeathDate && <span className="mx-2 text-muted">&middot;</span>}
+            {years !== '—' && hebrewDeathDate && <span className="mx-2 text-muted">·</span>}
             {hebrewDeathDate && <span>{hebrewDeathDate}</span>}
           </div>
           <hr className="my-2" style={{ borderColor: '#d4cbb8' }} />
@@ -262,9 +262,9 @@ function RecordPane({
 
       {/* The admin's form (A3, A4), or the additional details (N8): shown at
           first, folded away by "Show less" */}
-      {adminMode && record.person_id ? (
+      {adminMode ? (
         <AdminRecordForm
-          key={`${record.person_id}:${editVersion}`}
+          key={`${record.ref}:${record.person_id ?? 'new'}:${editVersion}`}
           record={record}
           onSaved={onPersonSaved}
           onChangesUpdate={onChangesUpdate}

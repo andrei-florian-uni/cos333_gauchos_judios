@@ -15,7 +15,7 @@
  * at a time.
  *
  * The search lives in the URL (?q=…, plus any filters, such as
- * &death_from=1920&section=women), so a search from the landing page, a shared
+ * &death_from=1920§ion=women), so a search from the landing page, a shared
  * link and the browser's Back button all show the right list; clearing the
  * name and the filters collapses the panel again.
  *
@@ -207,7 +207,7 @@ function ExplorePage() {
   const urlParams = searchOnly.toString();
   const filters = useMemo(() => readFilters(new URLSearchParams(urlParams)), [urlParams]);
   const filtersSet = hasFilters(filters);
-  // The whole search (name and filters) as one string, e.g. "q=Eva&section=women".
+  // The whole search (name and filters) as one string, e.g. "q=Eva§ion=women".
   const searchString = searchParamsFor(urlQuery, filters).toString();
 
   // Everyone in the archive, loaded once from /api/map/graves, as the list's
@@ -350,22 +350,36 @@ function ExplorePage() {
   });
 
   /**
-   * Shows a record as just saved, and loads the lists again.
+   * Shows a record as just saved (or newly added on a photo-only stone), and
+   * reloads the map and search lists so the grave's state and names update.
    *
    * @param {object} person The saved person row.
    * @param {Array<object>} changes What was changed ({ label, before, after }).
+   * @param {boolean} [isNew] True when a new person was added to a photo-only grave.
    */
-  const handlePersonSaved = (person, changes) => {
-    setSelectedRecord((record) => (
-      record ? { ...record, ...person, person_id: record.person_id } : record
-    ));
+  const handlePersonSaved = (person, changes, isNew = false) => {
+    const savedId = person.id ?? selectedRecord?.person_id ?? null;
+    if (isNew && selectedRecord?.ref && savedId) {
+      requestedRecord.current = `${selectedRecord.ref}|${savedId}`;
+    }
+    setSelectedRecord((record) => {
+      if (!record) return record;
+      const nextPersons = record.person_id
+        ? record.persons.map((p) => (p.id === savedId ? person : p))
+        : [...record.persons, person];
+      return { ...record, ...person, persons: nextPersons, person_id: savedId };
+    });
     setUnsavedChanges([]);
     setEditVersion((version) => version + 1);
     setArchiveAttempt((count) => count + 1);
     if (urlQuery) setAttempt((count) => count + 1);
+    const prefix = isNew ? 'Added person' : 'Saved';
     const summary = changes.slice(0, 2)
-      .map((change) => `${change.label}: ${change.before} → ${change.after}`).join(', ');
-    setSaveNotice(summary ? `Saved · ${summary}` : 'Saved');
+      .map((change) => (isNew
+        ? `${change.label}: ${change.after}`
+        : `${change.label}: ${change.before} → ${change.after}`))
+      .join(', ');
+    setSaveNotice(summary ? `${prefix} · ${summary}` : prefix);
   };
 
   /**
@@ -533,7 +547,7 @@ function ExplorePage() {
               {/* The collapsed panel's note on how to search (N2) */}
               {!listOpen && (
                 <p className="explore-help mb-0">
-                  Type your relative&apos;s name (first name, surname or both, in Spanish or
+                  Type your relative's name (first name, surname or both, in Spanish or
                   Hebrew letters) and press Search. Use Filters to narrow the list by year of
                   birth, year of death, or where the grave lies in the cemetery (section and row).
                 </p>

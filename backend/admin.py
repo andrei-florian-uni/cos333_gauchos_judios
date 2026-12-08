@@ -1,11 +1,12 @@
-"""Admin routes for editing gravestone person records (A3, A4) and removing
-pebbles (A5).
+"""Admin routes for editing or adding gravestone person records (A3, A4) and
+removing pebbles (A5).
 
-    PUT    /admin/persons/<id>   save a person's edited fields
-    DELETE /admin/pebbles/<id>   take a pebble off its record
+    PUT    /admin/persons/<id>          save a person's edited fields
+    POST   /admin/graves/<ref>/persons  add a person to a grave (e.g. photo-only)
+    DELETE /admin/pebbles/<id>          take a pebble off its record
 
 Every route here requires a signed-in user whose `app_user.is_admin` flag is
-true. Saving an edit updates PostgreSQL, recomputes derived date ranges and
+true. Saving a person updates PostgreSQL, recomputes derived date ranges and
 yahrzeit dates, encodes any new name spellings into `name_vectors` with E1, and
 refreshes the worker's in-memory search index and map cache. Removing a pebble
 keeps its row with the status "removed" (tributes_db.remove_pebble), so it is
@@ -52,6 +53,7 @@ INT_BOUNDS = {
 }
 
 UPDATE_COLUMNS = TEXT_FIELDS + tuple(INT_BOUNDS) + date_ranges.UPPER_COLUMNS
+INSERT_COLUMNS = ("grave_id",) + UPDATE_COLUMNS
 
 blueprint = Blueprint("admin", __name__, url_prefix="/admin")
 
@@ -175,6 +177,47 @@ def safe_derive_ranges(cleaned: dict) -> dict:
     return derived
 
 
+def prepare_person_columns(payload, require_name: bool = False):
+    """Validate a JSON payload and compute the full column map for saving.
+
+    Args:
+        payload: parsed JSON request body.
+        require_name: when True, require at least one Latin or Hebrew name field.
+
+    Returns:
+        (columns, None) on success, or (None, (response, status)) on error.
+    """
+    if not isinstance(payload, dict):
+        return None, (jsonify({"error": "Request body must be a JSON object."}), 400)
+
+    cleaned, errors = validate_person_payload(payload)
+    if require_name and not any(cleaned.get(col) for col in search.NAME_COLUMNS):
+        errors["name_es"] = "Enter at least one name or surname."
+    if errors:
+        return None, (jsonify({"error": "Some fields need fixing.", "fields": errors}), 400)
+
+    # Clear derived upper columns first, then recompute from the carved values.
+    derived = safe_derive_ranges(cleaned)
+    columns = {**cleaned, **{col: None for col in date_ranges.UPPER_COLUMNS}, **derived}
+    return columns, None
+
+
+def find_grave_id(conn: psycopg.Connection, ref: str) -> UUID | None:
+    """Resolve a grave reference like 'W-12-4' to its grave UUID, or None."""
+    parts = ref.split("-")
+    if len(parts) != 3:
+        return None
+    letter, row_label, stone_text = parts
+    sections = {code: section for section, code in db.SECTION_LETTERS.items()}
+    if letter not in sections or not (stone_text.isascii() and stone_text.isdigit()):
+        return None
+    grave = conn.execute(
+        db.GRAVE_SQL,
+        (sections[letter], row_label, int(stone_text)),
+    ).fetchone()
+    return grave["id"] if grave is not None else None
+
+
 def encode_new_spellings(conn: psycopg.Connection, person: dict) -> None:
     """Encode any new name spellings from `person` with E1 and save them to `name_vectors`."""
     displays = set()
@@ -205,6 +248,20 @@ def encode_new_spellings(conn: psycopg.Connection, person: dict) -> None:
         )
 
 
+def sync_after_person_write(conn: psycopg.Connection, person: dict) -> None:
+    """Update name vectors and yahrzeit dates after inserting or editing a person."""
+    encode_new_spellings(conn, person)
+    if current_app.config.get("TRIBUTES"):  # the yahrzeit table exists (tributes.py)
+        yahrzeit.refresh(conn)
+
+
+def refresh_archive_cache() -> None:
+    """Reload the worker's in-memory search index and map cache when configured."""
+    reload_archive = current_app.config.get("RELOAD_ARCHIVE")
+    if reload_archive is not None:
+        reload_archive()
+
+
 # ═════════════════════════════════════════════════════════════════════════════
 # ROUTES
 # ═════════════════════════════════════════════════════════════════════════════
@@ -217,17 +274,9 @@ def update_person_route(person_id: str):
     except ValueError:
         return jsonify({"error": "Person not found."}), 404
 
-    payload = request.get_json(silent=True)
-    if not isinstance(payload, dict):
-        return jsonify({"error": "Request body must be a JSON object."}), 400
-
-    cleaned, errors = validate_person_payload(payload)
-    if errors:
-        return jsonify({"error": "Some fields need fixing.", "fields": errors}), 400
-
-    # Clear derived upper columns first, then recompute from the carved values.
-    derived = safe_derive_ranges(cleaned)
-    columns = {**cleaned, **{col: None for col in date_ranges.UPPER_COLUMNS}, **derived}
+    columns, error_response = prepare_person_columns(request.get_json(silent=True))
+    if error_response is not None:
+        return error_response
 
     assignments = ", ".join(f"{col} = %s" for col in UPDATE_COLUMNS)
     values = [columns[col] for col in UPDATE_COLUMNS] + [person_id]
@@ -240,17 +289,43 @@ def update_person_route(person_id: str):
             ).fetchone()
             if updated is None:
                 return jsonify({"error": "Person not found."}), 404
-            encode_new_spellings(conn, updated)
-            if current_app.config["TRIBUTES"]:  # the yahrzeit table exists (tributes.py)
-                yahrzeit.refresh(conn)
+            sync_after_person_write(conn, updated)
     except psycopg.errors.CheckViolation:
         return jsonify({"error": "One or more date values are outside the allowed range."}), 400
 
-    reload_archive = current_app.config.get("RELOAD_ARCHIVE")
-    if reload_archive is not None:
-        reload_archive()
-
+    refresh_archive_cache()
     return jsonify({"person": dict(updated)})
+
+
+@blueprint.post("/graves/<ref>/persons")
+@admin_required
+def create_person_route(ref: str):
+    """POST /admin/graves/<ref>/persons: add a new person to a grave and refresh the cache."""
+    columns, error_response = prepare_person_columns(
+        request.get_json(silent=True), require_name=True,
+    )
+    if error_response is not None:
+        return error_response
+
+    col_names = ", ".join(INSERT_COLUMNS)
+    placeholders = ", ".join(["%s"] * len(INSERT_COLUMNS))
+
+    try:
+        with db.connect() as conn:
+            grave_id = find_grave_id(conn, ref)
+            if grave_id is None:
+                return jsonify({"error": "Grave not found."}), 404
+            values = [grave_id] + [columns[col] for col in UPDATE_COLUMNS]
+            created = conn.execute(
+                f"INSERT INTO person ({col_names}) VALUES ({placeholders}) RETURNING *",
+                values,
+            ).fetchone()
+            sync_after_person_write(conn, created)
+    except psycopg.errors.CheckViolation:
+        return jsonify({"error": "One or more date values are outside the allowed range."}), 400
+
+    refresh_archive_cache()
+    return jsonify({"person": dict(created)}), 201
 
 
 @blueprint.delete("/pebbles/<uuid:pebble_id>")
