@@ -15,7 +15,8 @@
 Every write but unsubscribing needs a signed-in user's access token (see
 auth.py). The four that add or change content (placing and editing a pebble,
 lighting a candle, starting reminders) also need a Cloudflare Turnstile token,
-checked after the access token (bot_check.py). The tribute rules are checked
+checked after the access token and before a message goes to the AI Comment
+Checker (bot_check.py). The tribute rules are checked
 on each post, from created_at, inside one transaction that first locks the
 user's row (tributes_db.lock_user):
 

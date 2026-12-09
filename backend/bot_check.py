@@ -6,15 +6,20 @@ reminders, and sends the token in the X-Turnstile-Token header. The routes
 decorated with @bot_check_required ask Cloudflare's siteverify service
 whether the token is genuine before doing anything else:
 
-• a missing, malformed or refused token is answered 403;
-• when Cloudflare cannot be reached in time, the write is refused with 503,
-  so a failure never lets a write through unchecked.
+• a missing, malformed or refused token is answered 403, with the code
+  `bot_check_failed`;
+• when Cloudflare cannot be reached in time, the write is refused with 503
+  and the code `bot_check_unavailable`, so a failure never lets a write
+  through unchecked.
+
+The site writes both out from its locale files (`errors.<code>`).
 
 Each token works once and for five minutes, so the site asks for a new one
 for every write. The routes check the sign-in first (tributes.py ›
 sign_in_required wraps this decorator), so a request refused only because its
 access token had expired leaves the Turnstile token unspent for the site's
-retry.
+retry. It also runs before the AI Comment Checker (message_check.py), which the
+pebble routes call inside, so a bot cannot spend the site's Anthropic credit.
 
 The check needs one setting, from the environment or `backend/.env`:
 
@@ -116,9 +121,9 @@ def bot_check_required(view):
             passed = token is not None and token_passes(token, secret)
         except BotCheckUnavailable as error:
             logger.warning("Turnstile could not be asked: %s", error)
-            return jsonify({"error": CHECK_UNAVAILABLE, "bot_check": "unavailable"}), 503
+            return jsonify({"error": CHECK_UNAVAILABLE, "code": "bot_check_unavailable"}), 503
         if not passed:
-            return jsonify({"error": CHECK_FAILED, "bot_check": "failed"}), 403
+            return jsonify({"error": CHECK_FAILED, "code": "bot_check_failed"}), 403
         return view(*args, **kwargs)
     return wrapper
 
