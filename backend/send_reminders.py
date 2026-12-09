@@ -36,10 +36,11 @@ instead of sending them, and marks nothing as sent.
     python backend/send_reminders.py --dry-run         # print them, send nothing
     python backend/send_reminders.py --date 2027-05-20 # as if today were that day
 
-On Render: a cron job from this repository with root directory `backend`,
-build command `pip install -r requirements.txt`, command
-`python send_reminders.py` and schedule `0 12,18 * * *` (12:00 and 18:00 UTC,
-09:00 and 15:00 in Argentina), with the settings above in its environment.
+On Render: the cron job `yahrzeit-reminders`, defined in the repository's
+`render.yaml` Blueprint, with root directory `backend`, build command
+`pip install -r requirements.txt`, command `python send_reminders.py` and
+schedule `0 12,18 * * *` (12:00 and 18:00 UTC, 09:00 and 15:00 in Argentina),
+with the settings above in its environment.
 """
 import argparse
 import html

@@ -1,0 +1,52 @@
+# Render Blueprint for the yahrzeit reminder emails (Project Design ›
+# Application Architecture › Render cron job).
+#
+# It defines one service only: the cron job that runs
+# backend/send_reminders.py twice a day. The web service and the static site
+# were set up in Render's dashboard and are not described here; a Blueprint
+# leaves services it does not name untouched, and removing a service from this
+# file does not delete it.
+#
+# Create it once in Render with New › Blueprint, choosing this repository and
+# the branch `main`. Render then asks for the values marked `sync: false`
+# below, which are secrets and must never be written in this file (the
+# repository is public). Later pushes to `main` that change this file update
+# the job; the secrets are kept as they are, and are changed on the job's
+# Environment page.
+services:
+  - type: cron
+    name: yahrzeit-reminders
+    runtime: python
+    # The Neon database is in AWS us-east-2, which is Render's Ohio region.
+    # A region cannot be changed after the job is created.
+    region: ohio
+    repo: https://github.com/andrei-florian-uni/cos333_gauchos_judios
+    branch: main
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: python send_reminders.py
+    # 12:00 and 18:00 UTC, which are 09:00 and 15:00 in Argentina, both before
+    # sunset, when the yahrzeit begins. The second run only retries an email
+    # that failed in the first; Resend's idempotency key stops anyone getting
+    # two. Without `plan`, Render gives a cron job its smallest instance type.
+    schedule: "0 12,18 * * *"
+    envVars:
+      # The live archive's database: the same value as the web service's.
+      - key: DATABASE_URL
+        sync: false
+      # The Resend key for this job (the `render-cron` key on Notion). While
+      # it is empty, each run prints the emails to the log and marks nothing
+      # as sent.
+      - key: RESEND_API_KEY
+        sync: false
+      # The site's address, from which the emails' record and unsubscribe
+      # links are built. Change it here when the site moves to its own domain.
+      - key: FRONTEND_URL
+        value: https://gauchosjudios.onrender.com
+      # The sender, on the domain verified in the team's Resend account.
+      - key: REMINDER_FROM
+        value: Los Gauchos Judíos <recordatorios@mail.gauchosjudios.com>
+      # Where replies go: the team's address, already public as the site's
+      # contact link (frontend/src/contact.js).
+      - key: REMINDER_REPLY_TO
+        value: judiosgauchos@gmail.com
