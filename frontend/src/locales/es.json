@@ -181,7 +181,7 @@
   },
   "privacy": {
     "heading": "Privacidad",
-    "updated": "Última actualización: 2 de diciembre de 2026",
+    "updated": "Última actualización: 8 de diciembre de 2026",
     "intro": "Los Gauchos Judíos es un archivo público del cementerio judío de Colonia Lucienville, creado por un equipo de estudiantes de la Universidad de Princeton. En esta página te contamos qué datos recibe el sitio sobre quienes lo visitan y qué hace con ellos.",
     "sections": {
       "visiting": {
@@ -214,7 +214,8 @@
           "reminders": "las personas cuyos recordatorios de yahrzeit pediste"
         },
         "p2": "Las piedritas son públicas: cualquiera puede leer tu nombre de pila, tu relación con la persona y tu mensaje. Antes de que un mensaje aparezca, lo enviamos junto con la relación que elegiste, pero sin tu nombre ni tu correo, a Anthropic, cuyo modelo de IA Claude verifica que sea apropiado para un memorial. Mientras una vela está encendida (30 días), cualquiera puede ver que la encendiste vos. Si no publicamos un mensaje, lo guardamos pero no lo mostramos, y lo mismo pasa con una piedrita que los administradores del sitio quitan por ser dañina o inapropiada. Por favor, no escribas en un mensaje datos privados tuyos ni de otras personas.",
-        "p3": "Podés editar o eliminar tus propias piedritas en el registro. Cada correo de recordatorio incluye un enlace para dejar de recibir esos recordatorios, y también podés cancelarlos en el registro."
+        "p3": "Podés editar o eliminar tus propias piedritas en el registro. Cada correo de recordatorio incluye un enlace para dejar de recibir esos recordatorios, y también podés cancelarlos en el registro.",
+        "p4": "Cuando dejás o editás una piedrita, encendés una vela o pedís recordatorios, Cloudflare Turnstile comprueba en segundo plano que lo hace una persona y no un programa automático. Para eso, Cloudflare recibe tu dirección IP y datos técnicos de tu navegador y tu dispositivo, según su propia política de privacidad. Nuestro servidor solo sabe si la comprobación salió bien, y no guarda nada de ella."
       },
       "browser": {
         "heading": "Qué se guarda en tu navegador",
@@ -230,7 +231,8 @@
           "neon": "Neon, que aloja la base de datos",
           "cloudinary": "Cloudinary, que envía las fotografías de las lápidas a tu navegador",
           "resend": "Resend, que envía los correos de recordatorio",
-          "anthropic": "Anthropic, que revisa los mensajes de las piedritas antes de publicarlos"
+          "anthropic": "Anthropic, que revisa los mensajes de las piedritas antes de publicarlos",
+          "cloudflare": "Cloudflare, que comprueba que las piedritas, las velas y los recordatorios los piden personas"
         }
       },
       "choices": {
@@ -470,6 +472,8 @@
     "messages_blocked": "Hoy se rechazaron demasiados mensajes. Intentá de nuevo mañana.",
     "message_unchecked": "En este momento no se pueden revisar los mensajes. Intentá de nuevo en unos minutos o dejá tu piedrita sin mensaje.",
     "message_refused": "Este mensaje no se puede publicar. Modificalo e intentá de nuevo.",
+    "bot_check_failed": "No pudimos confirmar que esto lo haya hecho una persona. Intentá de nuevo.",
+    "bot_check_unavailable": "La verificación contra publicaciones automáticas no está funcionando en este momento. Intentá de nuevo en un minuto.",
     "pebble_limit": "Ya dejaste una piedrita aquí en los últimos 30 días. Podés dejar otra el {{date}}.",
     "candle_burning": "Tu vela sigue encendida. Permanece encendida hasta el {{date}}.",
     "no_yahrzeit": "No se conoce la fecha del yahrzeit de esta persona.",
@@ -595,6 +599,9 @@
     "done": "Listo",
     "stop": "Cancelar los recordatorios",
     "keep": "Mantenerlos"
+  },
+  "botCheck": {
+    "caption": "Confirmá que sos una persona para continuar."
   },
   "unsubscribe": {
     "thisPerson": "esta persona",

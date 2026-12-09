@@ -13,8 +13,12 @@
     POST   /api/unsubscribe/<token>        public: stop them
 
 Every write but unsubscribing needs a signed-in user's access token (see
-auth.py). The tribute rules are checked on each post, from created_at, inside
-one transaction that first locks the user's row (tributes_db.lock_user):
+auth.py). The four that add or change content (placing and editing a pebble,
+lighting a candle, starting reminders) also need a Cloudflare Turnstile token,
+checked after the access token and before a message goes to the AI Comment
+Checker (bot_check.py). The tribute rules are checked
+on each post, from created_at, inside one transaction that first locks the
+user's row (tributes_db.lock_user):
 
 • one pebble per user per person every 30 days; a rejected pebble does not
   count, and a deleted one is gone, so its author can place another at once;
@@ -52,6 +56,7 @@ import message_check
 import tributes_db
 import yahrzeit
 from auth import masked_email, private_json
+from bot_check import bot_check_required
 from message_check import CheckerUnavailable, message_passes
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -312,6 +317,7 @@ def get_tributes(person_id: UUID):
 # ═════════════════════════════════════════════════════════════════════════════
 @blueprint.post("/api/persons/<uuid:person_id>/pebbles")
 @sign_in_required
+@bot_check_required
 def place_pebble(person_id: UUID):
     """POST /api/persons/<id>/pebbles: place a pebble on a person's record.
 
@@ -349,6 +355,7 @@ def place_pebble(person_id: UUID):
 
 @blueprint.patch("/api/pebbles/<uuid:pebble_id>")
 @sign_in_required
+@bot_check_required
 def change_pebble(pebble_id: UUID):
     """PATCH /api/pebbles/<id>: change the relation and message of one's own pebble.
 
@@ -391,6 +398,7 @@ def remove_pebble(pebble_id: UUID):
 
 @blueprint.post("/api/persons/<uuid:person_id>/candles")
 @sign_in_required
+@bot_check_required
 def light_candle(person_id: UUID):
     """POST /api/persons/<id>/candles: light a candle on a person's record.
 
@@ -418,6 +426,7 @@ def light_candle(person_id: UUID):
 # ═════════════════════════════════════════════════════════════════════════════
 @blueprint.post("/api/persons/<uuid:person_id>/subscription")
 @sign_in_required
+@bot_check_required
 def start_reminders(person_id: UUID):
     """POST /api/persons/<id>/subscription: email the user the day before each yahrzeit.
 

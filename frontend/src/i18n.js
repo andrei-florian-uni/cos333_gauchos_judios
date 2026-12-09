@@ -6,7 +6,7 @@
  * keys: `common` for text shared between pages, `nav` for the navigation bar,
  * one object per page or feature (`landing`, `privacy`, `explore`, `filters`,
  * `map`, `record`, `photos`, `remember`, `pebbleDialog`, `reminderDialog`,
- * `unsubscribe`, `signIn`, `logout`, `admin`), `dates` for the words of dates
+ * `unsubscribe`, `signIn`, `logout`, `admin`, `botCheck`), `dates` for the words of dates
  * and `errors` for the failures the API and the site report as codes.
  * Components read it with react-i18next's `useTranslation` hook, e.g.
  * t('landing.hero.learnMore'). Both files are bundled with the app, so a

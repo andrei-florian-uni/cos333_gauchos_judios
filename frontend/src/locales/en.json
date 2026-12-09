@@ -181,7 +181,7 @@
   },
   "privacy": {
     "heading": "Privacy",
-    "updated": "Last updated: 2 December 2026",
+    "updated": "Last updated: 8 December 2026",
     "intro": "Los Gauchos Judíos is a public archive of the Jewish cemetery of Colonia Lucienville, built by a student team at Princeton University. This page says what the site learns about its visitors and what it does with it.",
     "sections": {
       "visiting": {
@@ -214,7 +214,8 @@
           "reminders": "the people whose yahrzeit reminders you asked for"
         },
         "p2": "Pebbles are public: anyone can read your first name, relationship and message. Before a message appears, it is sent with your chosen relationship, but not your name or email, to Anthropic, whose AI model Claude checks that it suits a memorial. While a candle burns (30 days), anyone can see that you lit it. A message we do not publish is kept but not shown, and so is a pebble that the site's administrators remove because it is harmful or out of place. Please do not write private details, yours or anyone else's, in a message.",
-        "p3": "You can edit or delete your own pebbles on the record. Every reminder email has a link that stops those reminders, and you can also stop them on the record."
+        "p3": "You can edit or delete your own pebbles on the record. Every reminder email has a link that stops those reminders, and you can also stop them on the record.",
+        "p4": "When you place or edit a pebble, light a candle or ask for reminders, Cloudflare Turnstile checks in the background that a person, not an automated program, is doing it. To do so, Cloudflare receives your IP address and technical details of your browser and device, under its own privacy policy. Our server learns only whether the check passed, and keeps nothing of it."
       },
       "browser": {
         "heading": "What is kept in your browser",
@@ -230,7 +231,8 @@
           "neon": "Neon, which hosts the database",
           "cloudinary": "Cloudinary, which delivers the gravestone photographs to your browser",
           "resend": "Resend, which sends the reminder emails",
-          "anthropic": "Anthropic, which checks pebble messages before they are published"
+          "anthropic": "Anthropic, which checks pebble messages before they are published",
+          "cloudflare": "Cloudflare, which checks that pebbles, candles and reminders come from people"
         }
       },
       "choices": {
@@ -470,6 +472,8 @@
     "messages_blocked": "Too many messages were refused today. Please try again tomorrow.",
     "message_unchecked": "Messages can't be checked right now. Please try again in a few minutes, or place your pebble without a message.",
     "message_refused": "This message cannot be posted. Please change it and try again.",
+    "bot_check_failed": "We could not confirm that this came from a person. Please try again.",
+    "bot_check_unavailable": "The check against automated posting is not working just now. Please try again in a minute.",
     "pebble_limit": "You placed a pebble here in the last 30 days. You can place another on {{date}}.",
     "candle_burning": "Your candle here is still burning. It burns until {{date}}.",
     "no_yahrzeit": "No yahrzeit date is known for this person.",
@@ -595,6 +599,9 @@
     "done": "Done",
     "stop": "Stop reminders",
     "keep": "Keep"
+  },
+  "botCheck": {
+    "caption": "Please confirm that you are a person to continue."
   },
   "unsubscribe": {
     "thisPerson": "this person",
