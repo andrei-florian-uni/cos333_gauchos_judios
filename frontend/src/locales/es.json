@@ -472,6 +472,8 @@
     "messages_blocked": "Hoy se rechazaron demasiados mensajes. Intentá de nuevo mañana.",
     "message_unchecked": "En este momento no se pueden revisar los mensajes. Intentá de nuevo en unos minutos o dejá tu piedrita sin mensaje.",
     "message_refused": "Este mensaje no se puede publicar. Modificalo e intentá de nuevo.",
+    "bot_check_failed": "No pudimos confirmar que esto lo haya hecho una persona. Intentá de nuevo.",
+    "bot_check_unavailable": "La verificación contra publicaciones automáticas no está funcionando en este momento. Intentá de nuevo en un minuto.",
     "pebble_limit": "Ya dejaste una piedrita aquí en los últimos 30 días. Podés dejar otra el {{date}}.",
     "candle_burning": "Tu vela sigue encendida. Permanece encendida hasta el {{date}}.",
     "no_yahrzeit": "No se conoce la fecha del yahrzeit de esta persona.",
@@ -597,6 +599,9 @@
     "done": "Listo",
     "stop": "Cancelar los recordatorios",
     "keep": "Mantenerlos"
+  },
+  "botCheck": {
+    "caption": "Confirmá que sos una persona para continuar."
   },
   "unsubscribe": {
     "thisPerson": "esta persona",

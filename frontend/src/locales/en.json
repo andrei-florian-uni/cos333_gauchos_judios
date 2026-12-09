@@ -472,6 +472,8 @@
     "messages_blocked": "Too many messages were refused today. Please try again tomorrow.",
     "message_unchecked": "Messages can't be checked right now. Please try again in a few minutes, or place your pebble without a message.",
     "message_refused": "This message cannot be posted. Please change it and try again.",
+    "bot_check_failed": "We could not confirm that this came from a person. Please try again.",
+    "bot_check_unavailable": "The check against automated posting is not working just now. Please try again in a minute.",
     "pebble_limit": "You placed a pebble here in the last 30 days. You can place another on {{date}}.",
     "candle_burning": "Your candle here is still burning. It burns until {{date}}.",
     "no_yahrzeit": "No yahrzeit date is known for this person.",
@@ -597,6 +599,9 @@
     "done": "Done",
     "stop": "Stop reminders",
     "keep": "Keep"
+  },
+  "botCheck": {
+    "caption": "Please confirm that you are a person to continue."
   },
   "unsubscribe": {
     "thisPerson": "this person",

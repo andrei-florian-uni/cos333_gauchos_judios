@@ -12,10 +12,17 @@
  * forces a challenge), the widget appears, in the open dialog if there is
  * one and otherwise at the bottom of the screen, until they do.
  *
+ * The widget and its caption follow the site's language. This module reads
+ * it, and the caption, from the shared i18next instance rather than taking
+ * `t` as an argument like the other plain modules, since it is called deep
+ * inside a request (tributes.js › send), far from any component.
+ *
  * The site key comes from VITE_TURNSTILE_SITE_KEY when the site is built.
  * Without it no token is asked for, which suits an API without
  * TURNSTILE_SECRET_KEY, whose check is then off too.
  */
+
+import i18n from './i18n.js';
 
 const SITE_KEY = (import.meta.env.VITE_TURNSTILE_SITE_KEY ?? '').trim();
 const SCRIPT_URL = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
@@ -72,7 +79,7 @@ function makeHolder() {
   holder.className = 'bot-check';
   const caption = document.createElement('p');
   caption.className = 'bot-check-caption';
-  caption.textContent = 'Please confirm that you are a person to continue.';
+  caption.textContent = i18n.t('botCheck.caption');
   holder.appendChild(caption);
   const dialog = document.querySelector('.modal.show .modal-content');
   if (dialog) holder.classList.add('in-dialog');
@@ -125,6 +132,7 @@ export async function getBotToken(action) {
       widgetId = turnstile.render(holder, {
         sitekey: SITE_KEY,
         action,
+        language: i18n.language,          // Cloudflare's own words in the site's language
         appearance: 'interaction-only',  // shown only if the visitor must tick a box
         retry: 'never',                  // a failure is reported, and the visitor tries again
         callback: (token) => finish(resolve, token),
