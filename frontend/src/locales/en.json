@@ -388,6 +388,8 @@
   "admin": {
     "saved": "Saved",
     "savedWith": "Saved · {{summary}}",
+    "added": "Person added",
+    "addedWith": "Person added · {{summary}}",
     "unsaved": {
       "title": "You have unsaved changes",
       "intro": "On this record you changed:",
@@ -425,7 +427,8 @@
       "out_of_range": "Enter a value between {{low}} and {{high}}.",
       "no_such_date": "That date does not exist on the calendar.",
       "no_such_hebrew_date": "That Hebrew date does not exist in the given year.",
-      "invalid": "This value is not valid."
+      "invalid": "This value is not valid.",
+      "name_required": "Enter at least one name or surname."
     },
     "birthDate": "Birth date",
     "deathDate": "Date of death",
@@ -439,10 +442,12 @@
     "edited": "Edited",
     "empty": "empty",
     "locationFixed": "Location (fixed)",
+    "photoOnlyNote": "This stone has photos only. Enter at least one name or surname to add a person record.",
     "epitaphLabel": "Epitaph (as on the stone, Spanish and Hebrew)",
     "saveFailed": "Couldn't save your changes",
     "saving": "Saving...",
     "saveChanges": "Save changes",
+    "addPerson": "Add person",
     "discard": "Discard",
     "fixFields_one": "Fix {{count}} field to save",
     "fixFields_other": "Fix {{count}} fields to save"

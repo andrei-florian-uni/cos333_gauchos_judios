@@ -373,26 +373,36 @@ function ExplorePage() {
   });
 
   /**
-   * Shows a record as just saved, and loads the lists again.
+   * Shows a record as just saved (or newly added on a photo-only stone), and
+   * reloads the map and search lists so the grave's state and names update.
    *
    * @param {object} person The saved person row.
    * @param {Array<object>} changes What was changed ({ field, before, after }).
+   * @param {boolean} [isNew] True when a new person was added to a photo-only grave.
    */
-  const handlePersonSaved = (person, changes) => {
-    setSelectedRecord((record) => (
-      record ? { ...record, ...person, person_id: record.person_id } : record
-    ));
+  const handlePersonSaved = (person, changes, isNew = false) => {
+    const savedId = person.id ?? selectedRecord?.person_id ?? null;
+    if (isNew && selectedRecord?.ref && savedId) {
+      requestedRecord.current = `${selectedRecord.ref}|${savedId}`;
+    }
+    setSelectedRecord((record) => {
+      if (!record) return record;
+      const nextPersons = record.person_id
+        ? record.persons.map((p) => (p.id === savedId ? person : p))
+        : [...record.persons, person];
+      return { ...record, ...person, persons: nextPersons, person_id: savedId };
+    });
     setUnsavedChanges([]);
     setEditVersion((version) => version + 1);
     setArchiveAttempt((count) => count + 1);
     if (urlQuery) setAttempt((count) => count + 1);
-    setSaveNotice({ changes: changes.slice(0, 2) });
+    setSaveNotice({ changes: changes.slice(0, 2), added: isNew });
   };
 
   // The notice's words, written at each render so that they follow the language.
   const saveSummary = (saveNotice?.changes ?? []).map((change) => {
     const { label, before, after } = describeChange(change, t);
-    return `${label}: ${before} → ${after}`;
+    return saveNotice.added ? `${label}: ${after}` : `${label}: ${before} → ${after}`;
   }).join(', ');
 
   /**
@@ -746,7 +756,9 @@ function ExplorePage() {
       {/* The notice after a save (wireframe 4.3) */}
       {saveNotice && (
         <div className="admin-save-toast" role="status">
-          ✓ {saveSummary ? t('admin.savedWith', { summary: saveSummary }) : t('admin.saved')}
+          ✓ {saveNotice.added
+            ? (saveSummary ? t('admin.addedWith', { summary: saveSummary }) : t('admin.added'))
+            : (saveSummary ? t('admin.savedWith', { summary: saveSummary }) : t('admin.saved'))}
         </div>
       )}
     </div>

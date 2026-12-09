@@ -388,6 +388,8 @@
   "admin": {
     "saved": "Guardado",
     "savedWith": "Guardado · {{summary}}",
+    "added": "Persona agregada",
+    "addedWith": "Persona agregada · {{summary}}",
     "unsaved": {
       "title": "Tenés cambios sin guardar",
       "intro": "En este registro cambiaste:",
@@ -425,7 +427,8 @@
       "out_of_range": "Ingresá un valor entre {{low}} y {{high}}.",
       "no_such_date": "Esa fecha no existe en el calendario.",
       "no_such_hebrew_date": "Esa fecha hebrea no existe en el año indicado.",
-      "invalid": "Este valor no es válido."
+      "invalid": "Este valor no es válido.",
+      "name_required": "Ingresá al menos un nombre o apellido."
     },
     "birthDate": "Fecha de nacimiento",
     "deathDate": "Fecha de fallecimiento",
@@ -439,10 +442,12 @@
     "edited": "Modificado",
     "empty": "vacío",
     "locationFixed": "Ubicación (no editable)",
+    "photoOnlyNote": "Esta lápida solo tiene fotos. Ingresá al menos un nombre o apellido para agregar el registro de una persona.",
     "epitaphLabel": "Epitafio (tal como figura en la lápida, en español y en hebreo)",
     "saveFailed": "No se pudieron guardar los cambios",
     "saving": "Guardando…",
     "saveChanges": "Guardar cambios",
+    "addPerson": "Agregar persona",
     "discard": "Descartar",
     "fixFields_one": "Corregí {{count}} campo para guardar",
     "fixFields_other": "Corregí {{count}} campos para guardar"

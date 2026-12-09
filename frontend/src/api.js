@@ -162,20 +162,21 @@ export async function getRecord(ref) {
 }
 
 /**
- * Updates a person's fields as a signed-in admin (A3, A4).
+ * Sends an admin person write (PUT or POST) and unwraps the saved person row.
  *
- * @param {string} personId The person's UUID.
- * @param {object} payload The edited person fields.
- * @returns {Promise<object>} The updated person row from the server.
+ * @param {string} path The admin endpoint path.
+ * @param {'PUT'|'POST'} method The HTTP method.
+ * @param {object} payload The person fields from the admin form.
+ * @returns {Promise<object>} The saved person row from the server.
  * @throws {ApiError} When the server cannot be reached ('no_response') or
- *   refuses the edit: the API's code (e.g. 'invalid_fields', with each field's
+ *   refuses the write: the API's code (e.g. 'invalid_fields', with each field's
  *   problem in `fieldCodes`), else 'save_failed'.
  */
-export async function updatePerson(personId, payload) {
+async function savePersonRequest(path, method, payload) {
   let response;
   try {
-    response = await authorizedFetch(`/admin/persons/${encodeURIComponent(personId)}`, {
-      method: 'PUT',
+    response = await authorizedFetch(path, {
+      method,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
@@ -192,4 +193,28 @@ export async function updatePerson(personId, payload) {
     throw new ApiError(data.code || SAVE_FAILED, { fieldCodes: data.field_codes || null });
   }
   return data.person;
+}
+
+/**
+ * Updates a person's fields as a signed-in admin (A3, A4).
+ *
+ * @param {string} personId The person's UUID.
+ * @param {object} payload The edited person fields.
+ * @returns {Promise<object>} The updated person row from the server.
+ * @throws {ApiError} As savePersonRequest.
+ */
+export function updatePerson(personId, payload) {
+  return savePersonRequest(`/admin/persons/${encodeURIComponent(personId)}`, 'PUT', payload);
+}
+
+/**
+ * Creates a new person on a grave (e.g. a photo-only stone) as a signed-in admin.
+ *
+ * @param {string} ref The grave's reference, e.g. "W-12-4".
+ * @param {object} payload The new person fields.
+ * @returns {Promise<object>} The created person row from the server.
+ * @throws {ApiError} As savePersonRequest.
+ */
+export function createPerson(ref, payload) {
+  return savePersonRequest(`/admin/graves/${encodeURIComponent(ref)}/persons`, 'POST', payload);
 }

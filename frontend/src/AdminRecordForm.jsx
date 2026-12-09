@@ -5,7 +5,10 @@
  * read-only. Derived birth/death dates start blank so editing another field
  * never overwrites an auto-derived range as a carved date. Edited fields show
  * an ochre border and dot, integer fields are validated on blur and on Save
- * against schema.sql bounds, and saving calls PUT /admin/persons/<id>.
+ * against schema.sql bounds. On a photo-only grave (no `person_id`), the form
+ * starts blank and creates a new person row via POST
+ * /admin/graves/<ref>/persons (requiring at least one name field); otherwise
+ * saving calls PUT /admin/persons/<id>.
  *
  * Its words come from the locale files under `admin.`: each field's name is
  * `admin.fields.<field>`, and a field's problem, found here or by the API
@@ -16,7 +19,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, Button, Form, Spinner } from 'react-bootstrap';
 import { useTranslation } from 'react-i18next';
-import { errorText, updatePerson } from './api.js';
+import { createPerson, errorText, updatePerson } from './api.js';
 import { describeLocation } from './labels.js';
 import { isDerivedDate } from './recordDates.js';
 
@@ -30,6 +33,9 @@ const FIELDS = [
   'death_day_he', 'death_month_he', 'death_year_he',
   'age_of_death', 'epitaph',
 ];
+
+/** The name fields, of which a new person needs at least one. */
+const NAME_FIELDS = ['name_es', 'surname_es', 'name_he', 'surname_he'];
 
 const INT_BOUNDS = {
   birth_day: [1, 31],
@@ -109,13 +115,14 @@ function validateField(field, value) {
 }
 
 /**
- * Renders the editable admin form for one person. Mount with a `key` that
- * changes on person switch or after a save so initial state stays in sync.
+ * Renders the editable admin form for one person (or a blank form to add a
+ * person to a photo-only grave). Mount with a `key` that changes on grave/person
+ * switch or after a save so initial state stays in sync.
  *
  * @param {object} props
  * @param {object} props.record The selected grave + person record.
- * @param {function(object, Array<object>): void} props.onSaved Called with the
- *   updated person row and the list of changes after a successful save.
+ * @param {function(object, Array<object>, boolean): void} props.onSaved Called
+ *   with the saved person row, the list of changes, and whether it was newly created.
  * @param {function(Array<object>): void} props.onChangesUpdate Reports the
  *   current list of unsaved field changes to the parent.
  * @param {object} props.saveActionRef Ref populated with `{ save }` so the
@@ -124,6 +131,7 @@ function validateField(field, value) {
  */
 function AdminRecordForm({ record, onSaved, onChangesUpdate, saveActionRef }) {
   const { t } = useTranslation();
+  const isNew = !record.person_id;
   const baseline = useMemo(() => initialValues(record), [record]);
   const [values, setValues] = useState(baseline);
   // Each field's problem ({ code, low, high }), or null.
@@ -157,6 +165,9 @@ function AdminRecordForm({ record, onSaved, onChangesUpdate, saveActionRef }) {
     if (errors[field]) {
       setErrors((prev) => ({ ...prev, [field]: validateField(field, nextValue) }));
     }
+    if (isNew && errors.name_es && NAME_FIELDS.includes(field) && nextValue.trim()) {
+      setErrors((prev) => ({ ...prev, name_es: null }));
+    }
     onChangesUpdate?.(computeChanges(nextValues, baseline));
   };
 
@@ -178,14 +189,19 @@ function AdminRecordForm({ record, onSaved, onChangesUpdate, saveActionRef }) {
       const err = validateField(field, values[field]);
       if (err) nextErrors[field] = err;
     });
+    if (isNew && !NAME_FIELDS.some((field) => values[field].trim())) {
+      nextErrors.name_es = { code: 'name_required' };
+    }
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return false;
 
     setSaving(true);
     setSaveError('');
     try {
-      const updated = await updatePerson(record.person_id, values);
-      onSaved(updated, changes);
+      const saved = isNew
+        ? await createPerson(record.ref, values)
+        : await updatePerson(record.person_id, values);
+      onSaved(saved, changes, isNew);
       return true;
     } catch (err) {
       if (err.fieldCodes) setErrors((prev) => ({ ...prev, ...err.fieldCodes }));
@@ -226,6 +242,7 @@ function AdminRecordForm({ record, onSaved, onChangesUpdate, saveActionRef }) {
         className={fieldClass(field)}
         onChange={(e) => handleChange(field, e.target.value)}
       />
+      {errors[field] && <div className="text-danger small mt-1">{problemText(errors[field])}</div>}
     </Form.Group>
   );
 
@@ -274,6 +291,10 @@ function AdminRecordForm({ record, onSaved, onChangesUpdate, saveActionRef }) {
 
   return (
     <div className="admin-record-form pt-2 border-top">
+      {isNew && (
+        <p className="small text-muted mb-2">{t('admin.photoOnlyNote')}</p>
+      )}
+
       <div className="admin-form-grid">
         {renderTextInput('name_es')}
         {renderTextInput('surname_es')}
@@ -376,7 +397,7 @@ function AdminRecordForm({ record, onSaved, onChangesUpdate, saveActionRef }) {
               <Spinner animation="border" size="sm" className="me-1" />
               {t('admin.saving')}
             </>
-          ) : t('admin.saveChanges')}
+          ) : t(isNew ? 'admin.addPerson' : 'admin.saveChanges')}
         </Button>
         <Button
           variant="outline-secondary"
