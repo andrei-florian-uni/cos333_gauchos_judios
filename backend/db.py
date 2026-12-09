@@ -284,6 +284,28 @@ def fetch_name_vectors(conn: psycopg.Connection) -> dict[str, np.ndarray]:
             for row in conn.execute(NAME_VECTORS_SQL)}
 
 
+def find_grave(conn: psycopg.Connection, ref: str) -> dict | None:
+    """Return the grave a reference names, with its id, section, row and stone.
+
+    Args:
+        conn: an open connection from `connect()`.
+        ref: the grave's reference, as `grave_ref` writes it (e.g. "W-12-4").
+
+    Returns:
+        The grave's row (`id`, `section`, `row_label`, `stone_number`), or
+        None when the reference is malformed or names no grave.
+    """
+    # Row labels hold no hyphens, so a valid reference has exactly three parts.
+    parts = ref.split("-")
+    if len(parts) != 3:
+        return None
+    letter, row_label, stone_text = parts
+    sections = {code: section for section, code in SECTION_LETTERS.items()}
+    if letter not in sections or not (stone_text.isascii() and stone_text.isdigit()):
+        return None
+    return conn.execute(GRAVE_SQL, (sections[letter], row_label, int(stone_text))).fetchone()
+
+
 def fetch_grave_record(conn: psycopg.Connection, ref: str) -> dict | None:
     """Return one grave with its people and photos, found by its reference.
 
@@ -297,16 +319,7 @@ def fetch_grave_record(conn: psycopg.Connection, ref: str) -> dict | None:
         photo-only stone) and `photos` (main photo first, then in display
         order), or None when the reference is malformed or names no grave.
     """
-    # Row labels hold no hyphens, so a valid reference has exactly three parts.
-    parts = ref.split("-")
-    if len(parts) != 3:
-        return None
-    letter, row_label, stone_text = parts
-    sections = {code: section for section, code in SECTION_LETTERS.items()}
-    if letter not in sections or not (stone_text.isascii() and stone_text.isdigit()):
-        return None
-
-    grave = conn.execute(GRAVE_SQL, (sections[letter], row_label, int(stone_text))).fetchone()
+    grave = find_grave(conn, ref)
     if grave is None:
         return None
     persons = sorted(conn.execute(GRAVE_PERSONS_SQL, (grave["id"],)), key=person_sort_key)

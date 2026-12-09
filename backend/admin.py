@@ -237,22 +237,6 @@ def prepare_person_columns(payload, require_name: bool = False):
     return columns, None
 
 
-def find_grave_id(conn: psycopg.Connection, ref: str) -> UUID | None:
-    """Resolve a grave reference like 'W-12-4' to its grave UUID, or None."""
-    parts = ref.split("-")
-    if len(parts) != 3:
-        return None
-    letter, row_label, stone_text = parts
-    sections = {code: section for section, code in db.SECTION_LETTERS.items()}
-    if letter not in sections or not (stone_text.isascii() and stone_text.isdigit()):
-        return None
-    grave = conn.execute(
-        db.GRAVE_SQL,
-        (sections[letter], row_label, int(stone_text)),
-    ).fetchone()
-    return grave["id"] if grave is not None else None
-
-
 def encode_new_spellings(conn: psycopg.Connection, person: dict) -> None:
     """Encode any new name spellings from `person` with E1 and save them to `name_vectors`."""
     displays = set()
@@ -348,10 +332,10 @@ def create_person_route(ref: str):
 
     try:
         with db.connect() as conn:
-            grave_id = find_grave_id(conn, ref)
-            if grave_id is None:
+            grave = db.find_grave(conn, ref)
+            if grave is None:
                 return jsonify({"error": "Grave not found.", "code": "grave_not_found"}), 404
-            values = [grave_id] + [columns[col] for col in UPDATE_COLUMNS]
+            values = [grave["id"]] + [columns[col] for col in UPDATE_COLUMNS]
             created = conn.execute(
                 f"INSERT INTO person ({col_names}) VALUES ({placeholders}) RETURNING *",
                 values,
