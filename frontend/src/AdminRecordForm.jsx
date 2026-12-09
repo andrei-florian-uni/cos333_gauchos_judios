@@ -6,37 +6,30 @@
  * never overwrites an auto-derived range as a carved date. Edited fields show
  * an ochre border and dot, integer fields are validated on blur and on Save
  * against schema.sql bounds, and saving calls PUT /admin/persons/<id>.
+ *
+ * Its words come from the locale files under `admin.`: each field's name is
+ * `admin.fields.<field>`, and a field's problem, found here or by the API
+ * (`field_codes`), is `admin.fieldErrors.<code>` with its bounds. Problems and
+ * the save error are kept as codes, so they change with the language.
  */
 
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, Button, Form, Spinner } from 'react-bootstrap';
-import { updatePerson } from './api.js';
+import { useTranslation } from 'react-i18next';
+import { errorText, updatePerson } from './api.js';
 import { describeLocation } from './labels.js';
 import { isDerivedDate } from './recordDates.js';
 
-const FIELD_LABELS = {
-  name_es: 'First name',
-  surname_es: 'Surname',
-  name_he: 'Hebrew first name',
-  surname_he: 'Hebrew surname',
-  maiden_name_es: 'Maiden name',
-  maiden_name_he: 'Maiden name (Hebrew)',
-  father_name_es: "Father's name",
-  father_name_he: "Father's name (Hebrew)",
-  husband_name_es: "Husband's name",
-  husband_name_he: "Husband's name (Hebrew)",
-  birth_day: 'Birth day',
-  birth_month: 'Birth month',
-  birth_year: 'Birth year',
-  death_day: 'Death day',
-  death_month: 'Death month',
-  death_year: 'Death year',
-  death_day_he: 'Hebrew death day',
-  death_month_he: 'Hebrew death month',
-  death_year_he: 'Hebrew death year',
-  age_of_death: 'Age at death',
-  epitaph: 'Epitaph',
-};
+/** The editable fields, in the order of the form (admin.fields.<field>). */
+const FIELDS = [
+  'name_es', 'surname_es', 'name_he', 'surname_he',
+  'maiden_name_es', 'maiden_name_he', 'father_name_es', 'father_name_he',
+  'husband_name_es', 'husband_name_he',
+  'birth_day', 'birth_month', 'birth_year',
+  'death_day', 'death_month', 'death_year',
+  'death_day_he', 'death_month_he', 'death_year_he',
+  'age_of_death', 'epitaph',
+];
 
 const INT_BOUNDS = {
   birth_day: [1, 31],
@@ -63,7 +56,7 @@ function initialValues(record) {
   const birthDerived = isDerivedDate(record, 'birth');
   const deathDerived = isDerivedDate(record, 'death');
   const values = {};
-  Object.keys(FIELD_LABELS).forEach((key) => {
+  FIELDS.forEach((key) => {
     if (birthDerived && (key === 'birth_day' || key === 'birth_month' || key === 'birth_year')) {
       values[key] = '';
     } else if (deathDerived && (key === 'death_day' || key === 'death_month' || key === 'death_year')) {
@@ -77,20 +70,21 @@ function initialValues(record) {
 }
 
 /**
- * Lists the fields whose trimmed values differ from the baseline.
+ * Lists the fields whose trimmed values differ from the baseline. The values
+ * are kept as typed ('' for an empty field), and the explore page names each
+ * field in the current language when it shows them.
  *
  * @param {object} values Current form values.
  * @param {object} baseline Saved baseline values.
- * @returns {Array<{field: string, label: string, before: string, after: string}>}
+ * @returns {Array<{field: string, before: string, after: string}>}
  */
 function computeChanges(values, baseline) {
-  return Object.keys(FIELD_LABELS)
+  return FIELDS
     .filter((key) => values[key].trim() !== baseline[key].trim())
     .map((key) => ({
       field: key,
-      label: FIELD_LABELS[key],
-      before: baseline[key].trim() || 'empty',
-      after: values[key].trim() || 'empty',
+      before: baseline[key].trim(),
+      after: values[key].trim(),
     }));
 }
 
@@ -99,17 +93,19 @@ function computeChanges(values, baseline) {
  *
  * @param {string} field The field key.
  * @param {string} value The current input string.
- * @returns {string} An error message, or '' when valid.
+ * @returns {?{code: string, low: number, high: number}} The problem, in the
+ *   form the API gives it (e.g. { code: 'whole_number', low: 1, high: 31 }),
+ *   or null when valid.
  */
 function validateField(field, value) {
-  if (!Object.hasOwn(INT_BOUNDS, field)) return '';
+  if (!Object.hasOwn(INT_BOUNDS, field)) return null;
   const trimmed = value.trim();
-  if (!trimmed) return '';
+  if (!trimmed) return null;
   const [low, high] = INT_BOUNDS[field];
-  if (!/^\d+$/.test(trimmed)) return `Enter a whole number between ${low} and ${high}.`;
+  if (!/^\d+$/.test(trimmed)) return { code: 'whole_number', low, high };
   const num = Number(trimmed);
-  if (num < low || num > high) return `Enter a value between ${low} and ${high}.`;
-  return '';
+  if (num < low || num > high) return { code: 'out_of_range', low, high };
+  return null;
 }
 
 /**
@@ -127,10 +123,13 @@ function validateField(field, value) {
  * @returns {JSX.Element} The admin form.
  */
 function AdminRecordForm({ record, onSaved, onChangesUpdate, saveActionRef }) {
+  const { t } = useTranslation();
   const baseline = useMemo(() => initialValues(record), [record]);
   const [values, setValues] = useState(baseline);
+  // Each field's problem ({ code, low, high }), or null.
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
+  // The code of the last save's failure, or '' (see api.js › errorText).
   const [saveError, setSaveError] = useState('');
 
   const changes = useMemo(() => computeChanges(values, baseline), [values, baseline]);
@@ -139,6 +138,18 @@ function AdminRecordForm({ record, onSaved, onChangesUpdate, saveActionRef }) {
 
   const birthDerived = isDerivedDate(record, 'birth');
   const deathDerived = isDerivedDate(record, 'death');
+  const derivedNote = t('admin.derivedNote');
+
+  /**
+   * Writes a field's problem in the current language.
+   *
+   * @param {{code: string}} problem The problem, with any bounds.
+   * @returns {string} e.g. "Enter a whole number between 1 and 31."
+   */
+  const problemText = (problem) => t(`admin.fieldErrors.${problem.code}`, {
+    ...problem,
+    defaultValue: t('admin.fieldErrors.invalid'),
+  });
 
   const handleChange = (field, nextValue) => {
     const nextValues = { ...values, [field]: nextValue };
@@ -177,8 +188,8 @@ function AdminRecordForm({ record, onSaved, onChangesUpdate, saveActionRef }) {
       onSaved(updated, changes);
       return true;
     } catch (err) {
-      if (err.fields) setErrors((prev) => ({ ...prev, ...err.fields }));
-      setSaveError(err.message);
+      if (err.fieldCodes) setErrors((prev) => ({ ...prev, ...err.fieldCodes }));
+      setSaveError(err.code || 'save_failed');
       return false;
     } finally {
       setSaving(false);
@@ -197,12 +208,12 @@ function AdminRecordForm({ record, onSaved, onChangesUpdate, saveActionRef }) {
     return edited ? 'admin-field-edited' : '';
   };
 
-  const renderTextInput = (field, { isHebrew = false, placeholder = 'empty' } = {}) => (
+  const renderTextInput = (field, { isHebrew = false } = {}) => (
     <Form.Group className="mb-2" controlId={`admin-${field}`}>
       <Form.Label className="small fw-semibold text-muted mb-1 d-flex align-items-center gap-1">
-        {FIELD_LABELS[field]}
+        {t(`admin.fields.${field}`)}
         {values[field].trim() !== baseline[field].trim() && (
-          <span className="admin-edited-dot" aria-label="Edited" />
+          <span className="admin-edited-dot" aria-label={t('admin.edited')} />
         )}
       </Form.Label>
       <Form.Control
@@ -210,7 +221,7 @@ function AdminRecordForm({ record, onSaved, onChangesUpdate, saveActionRef }) {
         type="text"
         dir={isHebrew ? 'rtl' : 'ltr'}
         lang={isHebrew ? 'he' : 'es'}
-        placeholder={placeholder}
+        placeholder={t('admin.empty')}
         value={values[field]}
         className={fieldClass(field)}
         onChange={(e) => handleChange(field, e.target.value)}
@@ -227,8 +238,8 @@ function AdminRecordForm({ record, onSaved, onChangesUpdate, saveActionRef }) {
           <Form.Control
             size="sm"
             inputMode="numeric"
-            placeholder="day"
-            aria-label={`${label} day`}
+            placeholder={t('admin.day')}
+            aria-label={t('admin.datePart', { date: label, part: t('admin.day') })}
             value={values[dayKey]}
             className={fieldClass(dayKey)}
             onChange={(e) => handleChange(dayKey, e.target.value)}
@@ -237,8 +248,8 @@ function AdminRecordForm({ record, onSaved, onChangesUpdate, saveActionRef }) {
           <Form.Control
             size="sm"
             inputMode="numeric"
-            placeholder="month"
-            aria-label={`${label} month`}
+            placeholder={t('admin.month')}
+            aria-label={t('admin.datePart', { date: label, part: t('admin.month') })}
             value={values[monthKey]}
             className={fieldClass(monthKey)}
             onChange={(e) => handleChange(monthKey, e.target.value)}
@@ -247,8 +258,8 @@ function AdminRecordForm({ record, onSaved, onChangesUpdate, saveActionRef }) {
           <Form.Control
             size="sm"
             inputMode="numeric"
-            placeholder="year"
-            aria-label={`${label} year`}
+            placeholder={t('admin.year')}
+            aria-label={t('admin.datePart', { date: label, part: t('admin.year') })}
             value={values[yearKey]}
             className={fieldClass(yearKey)}
             onChange={(e) => handleChange(yearKey, e.target.value)}
@@ -256,7 +267,7 @@ function AdminRecordForm({ record, onSaved, onChangesUpdate, saveActionRef }) {
           />
         </div>
         {helperNote && !groupError && <div className="text-muted small mt-1">{helperNote}</div>}
-        {groupError && <div className="text-danger small mt-1">{groupError}</div>}
+        {groupError && <div className="text-danger small mt-1">{problemText(groupError)}</div>}
       </div>
     );
   };
@@ -278,60 +289,67 @@ function AdminRecordForm({ record, onSaved, onChangesUpdate, saveActionRef }) {
 
       <div className="admin-date-grid mt-2">
         {renderDateGroup(
-          'Birth date',
+          t('admin.birthDate'),
           'birth_day',
           'birth_month',
           'birth_year',
-          birthDerived ? 'Auto-derived; enter a carved date to override.' : '',
+          birthDerived ? derivedNote : '',
         )}
         {renderDateGroup(
-          'Date of death',
+          t('admin.deathDate'),
           'death_day',
           'death_month',
           'death_year',
-          deathDerived ? 'Auto-derived; enter a carved date to override.' : '',
+          deathDerived ? derivedNote : '',
         )}
-        {renderDateGroup('Hebrew date of death', 'death_day_he', 'death_month_he', 'death_year_he')}
+        {renderDateGroup(
+          t('admin.hebrewDeathDate'),
+          'death_day_he',
+          'death_month_he',
+          'death_year_he',
+        )}
       </div>
 
       <div className="admin-form-grid mt-2">
         <Form.Group className="mb-2" controlId="admin-age_of_death">
           <Form.Label className="small fw-semibold text-muted mb-1 d-flex align-items-center gap-1">
-            Age at death
+            {t('admin.fields.age_of_death')}
             {values.age_of_death.trim() !== baseline.age_of_death.trim() && (
-              <span className="admin-edited-dot" aria-label="Edited" />
+              <span className="admin-edited-dot" aria-label={t('admin.edited')} />
             )}
           </Form.Label>
           <Form.Control
             size="sm"
             inputMode="numeric"
-            placeholder="age"
+            placeholder={t('admin.age')}
             value={values.age_of_death}
             className={fieldClass('age_of_death')}
             onChange={(e) => handleChange('age_of_death', e.target.value)}
             onBlur={() => handleBlur('age_of_death')}
           />
-          {errors.age_of_death && <div className="text-danger small mt-1">{errors.age_of_death}</div>}
+          {errors.age_of_death && (
+            <div className="text-danger small mt-1">{problemText(errors.age_of_death)}</div>
+          )}
         </Form.Group>
 
         <div className="mb-2">
-          <div className="small fw-semibold text-muted mb-1">Location (fixed)</div>
-          <div className="small py-1">{describeLocation(record)}</div>
+          <div className="small fw-semibold text-muted mb-1">{t('admin.locationFixed')}</div>
+          <div className="small py-1">{describeLocation(record, t)}</div>
         </div>
       </div>
 
       <Form.Group className="mb-3" controlId="admin-epitaph">
         <Form.Label className="small fw-semibold text-muted mb-1 d-flex align-items-center gap-1">
-          Epitaph (as on the stone, Spanish and Hebrew)
+          {t('admin.epitaphLabel')}
           {values.epitaph.trim() !== baseline.epitaph.trim() && (
-            <span className="admin-edited-dot" aria-label="Edited" />
+            <span className="admin-edited-dot" aria-label={t('admin.edited')} />
           )}
         </Form.Label>
         <Form.Control
           as="textarea"
           rows={3}
           size="sm"
-          placeholder="empty"
+          placeholder={t('admin.empty')}
           value={values.epitaph}
           className={fieldClass('epitaph')}
           onChange={(e) => handleChange('epitaph', e.target.value)}
@@ -340,8 +358,8 @@ function AdminRecordForm({ record, onSaved, onChangesUpdate, saveActionRef }) {
 
       {saveError && (
         <Alert variant="danger" className="py-2 small">
-          <div className="fw-semibold">Couldn't save your changes</div>
-          <div>{saveError}</div>
+          <div className="fw-semibold">{t('admin.saveFailed')}</div>
+          <div>{errorText(t, saveError)}</div>
         </Alert>
       )}
 
@@ -356,9 +374,9 @@ function AdminRecordForm({ record, onSaved, onChangesUpdate, saveActionRef }) {
           {saving ? (
             <>
               <Spinner animation="border" size="sm" className="me-1" />
-              Saving...
+              {t('admin.saving')}
             </>
-          ) : 'Save changes'}
+          ) : t('admin.saveChanges')}
         </Button>
         <Button
           variant="outline-secondary"
@@ -366,11 +384,11 @@ function AdminRecordForm({ record, onSaved, onChangesUpdate, saveActionRef }) {
           disabled={!isDirty || saving}
           onClick={handleDiscard}
         >
-          Discard
+          {t('admin.discard')}
         </Button>
         {errorCount > 0 && (
           <span className="text-danger small fw-semibold ms-1">
-            Fix {errorCount} {errorCount === 1 ? 'field' : 'fields'} to save
+            {t('admin.fixFields', { count: errorCount })}
           </span>
         )}
       </div>

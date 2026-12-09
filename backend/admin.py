@@ -10,6 +10,12 @@ yahrzeit dates, encodes any new name spellings into `name_vectors` with E1, and
 refreshes the worker's in-memory search index and map cache. Removing a pebble
 keeps its row with the status "removed" (tributes_db.remove_pebble), so it is
 hidden from everyone but still counts towards its author's 30-day limit.
+
+Every error answer carries a `code` beside its English `error`, which the
+site translates (frontend/src/locales, `errors.<code>`). A form with fields
+to fix also gives, for each field, its message in `fields` and its problem
+as a code with any bounds in `field_codes`, e.g.
+{"birth_day": {"code": "whole_number", "low": 1, "high": 31}}.
 """
 from datetime import date
 from functools import wraps
@@ -53,6 +59,16 @@ INT_BOUNDS = {
 
 UPDATE_COLUMNS = TEXT_FIELDS + tuple(INT_BOUNDS) + date_ranges.UPPER_COLUMNS
 
+# The problems a field can have, as codes, with their English messages; the
+# site has its own words for each code (admin.fieldErrors.<code>).
+FIELD_MESSAGES = {
+    "not_text": "Must be text.",
+    "whole_number": "Enter a whole number between {low} and {high}.",
+    "out_of_range": "Enter a value between {low} and {high}.",
+    "no_such_date": "That date does not exist on the calendar.",
+    "no_such_hebrew_date": "That Hebrew date does not exist in the given year.",
+}
+
 blueprint = Blueprint("admin", __name__, url_prefix="/admin")
 
 
@@ -63,7 +79,7 @@ blueprint = Blueprint("admin", __name__, url_prefix="/admin")
 def require_sign_in():
     """Answer 503 when sign-in is off, before @jwt_required touches JWTManager."""
     if not current_app.config.get("SIGN_IN"):
-        return jsonify({"error": "Sign-in is not available."}), 503
+        return jsonify({"error": "Sign-in is not available.", "code": "sign_in_unavailable"}), 503
     return None
 
 
@@ -75,9 +91,10 @@ def admin_required(view):
         """Verify the authenticated user still exists and has admin privileges."""
         user = auth.current_user()
         if user is None:
-            return auth.unauthorized("This account no longer exists.")
+            return auth.unauthorized("This account no longer exists.", "account_gone")
         if not user["is_admin"]:
-            return jsonify({"error": "Admin privileges are required."}), 403
+            return jsonify({"error": "Admin privileges are required.",
+                            "code": "admin_required"}), 403
         return view(*args, **kwargs)
     return wrapped
 
@@ -85,27 +102,39 @@ def admin_required(view):
 # ═════════════════════════════════════════════════════════════════════════════
 # VALIDATION & HELPERS
 # ═════════════════════════════════════════════════════════════════════════════
-def parse_optional_int(value, low: int, high: int) -> tuple[int | None, str | None]:
+def parse_optional_int(value, low: int, high: int) -> tuple[int | None, dict | None]:
     """Parse an optional whole number within [low, high].
 
     Returns:
-        (parsed_value, error_message). Empty strings and None parse as (None, None).
+        (parsed_value, problem), where problem is None or a dict such as
+        {"code": "whole_number", "low": 1, "high": 31} (see FIELD_MESSAGES).
+        Empty strings and None parse as (None, None).
     """
     if value is None or value == "":
         return None, None
     if isinstance(value, bool):
-        return None, f"Enter a whole number between {low} and {high}."
+        return None, {"code": "whole_number", "low": low, "high": high}
     try:
         number = int(str(value).strip())
     except ValueError:
-        return None, f"Enter a whole number between {low} and {high}."
+        return None, {"code": "whole_number", "low": low, "high": high}
     if not low <= number <= high:
-        return None, f"Enter a value between {low} and {high}."
+        return None, {"code": "out_of_range", "low": low, "high": high}
     return number, None
 
 
-def validate_calendar_dates(cleaned: dict, errors: dict[str, str]) -> None:
-    """Check that any entered civil or Hebrew dates actually exist on the calendar."""
+def field_message(problem: dict) -> str:
+    """Return the English message for a field's problem, e.g. "Must be text."."""
+    return FIELD_MESSAGES[problem["code"]].format(**problem)
+
+
+def validate_calendar_dates(cleaned: dict, errors: dict[str, dict]) -> None:
+    """Check that any entered civil or Hebrew dates actually exist on the calendar.
+
+    Args:
+        cleaned: the parsed fields.
+        errors: the problems found so far, by field; any new one is added.
+    """
     for kind in ("birth", "death"):
         day = cleaned.get(f"{kind}_day")
         month = cleaned.get(f"{kind}_month")
@@ -115,24 +144,25 @@ def validate_calendar_dates(cleaned: dict, errors: dict[str, str]) -> None:
                 # Use leap year 2000 when year is blank so 29 Feb is still permitted.
                 date(year or 2000, month, day)
             except ValueError:
-                errors[f"{kind}_day"] = "That date does not exist on the calendar."
+                errors[f"{kind}_day"] = {"code": "no_such_date"}
 
     he_day = cleaned.get("death_day_he")
     he_month = cleaned.get("death_month_he")
     he_year = cleaned.get("death_year_he")
     if he_year is not None and (he_day is not None or he_month is not None):
         if date_ranges.hebrew_range(he_day, he_month, he_year) is None:
-            errors["death_day_he"] = "That Hebrew date does not exist in the given year."
+            errors["death_day_he"] = {"code": "no_such_hebrew_date"}
 
 
-def validate_person_payload(data: dict) -> tuple[dict, dict[str, str]]:
+def validate_person_payload(data: dict) -> tuple[dict, dict[str, dict]]:
     """Validate and clean the editable fields of a person record.
 
     Args:
         data: the JSON object sent by the admin form.
 
     Returns:
-        A tuple of (cleaned_fields, field_errors).
+        A tuple of (cleaned_fields, field_problems): each problem a dict with
+        a "code" of FIELD_MESSAGES and any bounds, by field.
     """
     cleaned = {}
     errors = {}
@@ -142,7 +172,7 @@ def validate_person_payload(data: dict) -> tuple[dict, dict[str, str]]:
         if raw is None:
             cleaned[field] = None
         elif not isinstance(raw, str):
-            errors[field] = "Must be text."
+            errors[field] = {"code": "not_text"}
         else:
             cleaned[field] = raw.strip() or None
 
@@ -215,15 +245,19 @@ def update_person_route(person_id: str):
     try:
         UUID(person_id)
     except ValueError:
-        return jsonify({"error": "Person not found."}), 404
+        return jsonify({"error": "Person not found.", "code": "person_not_found"}), 404
 
     payload = request.get_json(silent=True)
     if not isinstance(payload, dict):
-        return jsonify({"error": "Request body must be a JSON object."}), 400
+        return jsonify({"error": "Request body must be a JSON object.",
+                        "code": "invalid_body"}), 400
 
     cleaned, errors = validate_person_payload(payload)
     if errors:
-        return jsonify({"error": "Some fields need fixing.", "fields": errors}), 400
+        return jsonify({"error": "Some fields need fixing.", "code": "invalid_fields",
+                        "fields": {field: field_message(problem)
+                                   for field, problem in errors.items()},
+                        "field_codes": errors}), 400
 
     # Clear derived upper columns first, then recompute from the carved values.
     derived = safe_derive_ranges(cleaned)
@@ -239,12 +273,13 @@ def update_person_route(person_id: str):
                 values,
             ).fetchone()
             if updated is None:
-                return jsonify({"error": "Person not found."}), 404
+                return jsonify({"error": "Person not found.", "code": "person_not_found"}), 404
             encode_new_spellings(conn, updated)
             if current_app.config["TRIBUTES"]:  # the yahrzeit table exists (tributes.py)
                 yahrzeit.refresh(conn)
     except psycopg.errors.CheckViolation:
-        return jsonify({"error": "One or more date values are outside the allowed range."}), 400
+        return jsonify({"error": "One or more date values are outside the allowed range.",
+                        "code": "date_out_of_range"}), 400
 
     reload_archive = current_app.config.get("RELOAD_ARCHIVE")
     if reload_archive is not None:
@@ -266,9 +301,10 @@ def remove_pebble_route(pebble_id: UUID):
         record; 503 while the tribute tables are missing.
     """
     if not current_app.config.get("TRIBUTES"):
-        return jsonify({"error": "Pebbles, candles and reminders are not available."}), 503
+        return jsonify({"error": "Pebbles, candles and reminders are not available.",
+                        "code": "tributes_unavailable"}), 503
     with db.connect() as conn:
         removed = tributes_db.remove_pebble(conn, pebble_id)
     if not removed:
-        return jsonify({"error": "No such pebble."}), 404
+        return jsonify({"error": "No such pebble.", "code": "pebble_not_found"}), 404
     return "", 204

@@ -7,7 +7,9 @@
  * in capitals are shown in title case, with Spanish particles in lower case
  * ("Elisa Y. de Hariasch"); a word already in mixed case is left as carved.
  *
- * Nothing here touches React, so every function can be tested alone.
+ * Nothing here touches React, so every function can be tested alone. The
+ * functions that write words take i18next's `t`, so that they come out in the
+ * visitor's language (locale files, `common.` and `explore.match`).
  */
 
 // Words that stay in lower case inside a name, as Spanish writes them.
@@ -16,9 +18,6 @@ const PARTICLES = new Set(['de', 'del', 'la', 'las', 'los', 'y', 'e', 'da', 'di'
 // A word written wholly in capitals: two or more capital letters, allowing
 // accents and the joins of compound names ("GOLDENBERG-KATZ", "D'ANGELO").
 const ALL_CAPITALS = /^(?=(?:.*\p{Lu}){2})[\p{Lu}'’.-]+$/u;
-
-// The sections, as the record pane and the map name them.
-const SECTION_NAMES = { women: "Women's section", children: "Children's section", men: "Men's section" };
 
 /**
  * Joins the non-empty parts of a name with spaces.
@@ -67,37 +66,49 @@ export function displayLatinName(...parts) {
  * as the main one, set right to left.
  *
  * @param {object} person A person with name_es, surname_es, name_he and surname_he.
+ * @param {function} t i18next's translation function.
  * @returns {{primary: string, primaryIsHebrew: boolean, secondary: string}} The
  *   main name ("Unidentified" when neither script has one), whether it is
  *   Hebrew, and the Hebrew name to show beside a Latin one (else empty).
  */
-export function personNames(person) {
+export function personNames(person, t) {
   const latin = displayLatinName(person.name_es, person.surname_es);
   const hebrew = joinName(person.name_he, person.surname_he);
   if (latin) return { primary: latin, primaryIsHebrew: false, secondary: hebrew };
   if (hebrew) return { primary: hebrew, primaryIsHebrew: true, secondary: '' };
-  return { primary: 'Unidentified', primaryIsHebrew: false, secondary: '' };
+  return { primary: t('common.unidentified'), primaryIsHebrew: false, secondary: '' };
 }
 
+/** The sections the locale files name (common.sections.<section>). */
+const SECTIONS = ['women', 'children', 'men'];
+
 /**
- * Names a section of the cemetery, e.g. "Women's section".
+ * Names a section of the cemetery, e.g. "Women's section", or in short,
+ * e.g. "Women", as the results list and the filters do.
  *
  * @param {string} section 'women', 'children' or 'men'.
- * @returns {string} The section's name.
+ * @param {function} t i18next's translation function.
+ * @param {boolean} [short] Whether to give the short name.
+ * @returns {string} The section's name; an unknown section as it is.
  */
-export function sectionName(section) {
-  return SECTION_NAMES[section] || section;
+export function sectionName(section, t, short = false) {
+  if (!SECTIONS.includes(section)) return section;
+  return t(`common.${short ? 'sectionsShort' : 'sections'}.${section}`);
 }
 
 /**
- * Describes where a grave is, the one way the record pane writes it:
- * "Women's section · Row 43 · Stone 12".
+ * Describes where a grave is: "Women's section · Row 43 · Stone 12" for the
+ * record pane, or in short, "Women · Row 43 · Stone 12", for the results list.
  *
  * @param {object} grave Anything with section, row and stone.
+ * @param {function} t i18next's translation function.
+ * @param {boolean} [short] Whether to name the section in short.
  * @returns {string} The grave's location in words.
  */
-export function describeLocation(grave) {
-  return `${sectionName(grave.section)} · Row ${grave.row} · Stone ${grave.stone}`;
+export function describeLocation(grave, t, short = false) {
+  return t('common.location', {
+    section: sectionName(grave.section, t, short), row: grave.row, stone: grave.stone,
+  });
 }
 
 /**
@@ -121,13 +132,15 @@ export function bestPossibleScore(query) {
  *
  * @param {number} score The search's score for the person.
  * @param {string} query The name searched for.
+ * @param {function} t i18next's translation function.
  * @returns {{label: string, tone: string}} "Exact match", "Close match" or
  *   "Possible match", and the tone its badge is drawn in ('exact', 'close' or
  *   'possible').
  */
-export function matchQuality(score, query) {
+export function matchQuality(score, query, t) {
   const share = score / bestPossibleScore(query);
-  if (share >= 0.97) return { label: 'Exact match', tone: 'exact' };
-  if (share >= 0.85) return { label: 'Close match', tone: 'close' };
-  return { label: 'Possible match', tone: 'possible' };
+  let tone = 'possible';
+  if (share >= 0.97) tone = 'exact';
+  else if (share >= 0.85) tone = 'close';
+  return { label: t(`explore.match.${tone}`), tone };
 }

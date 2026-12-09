@@ -20,9 +20,8 @@
  * Proper names (the cemetery's Spanish name, people's names) are the same in
  * both languages and stay in this file.
  *
- * Only this page and the privacy page are translated for now: the others stay in English until
- * their features are complete (team decision, 2026-11-15), so the links to
- * the explore page do not pass the language on.
+ * Its search box and its map button open the explore page in the same
+ * language (?lang=es is kept).
  */
 
 import { useState, useRef, useEffect } from 'react';
@@ -31,7 +30,7 @@ import { Container, Row, Col, Button, Form, Carousel, InputGroup } from 'react-b
 import { useTranslation } from 'react-i18next';
 import SiteNav from './SiteNav.jsx';
 import { CONTACT_EMAIL } from './contact.js';
-import { pageLink } from './language.js';
+import { pageLink, withLanguage } from './language.js';
 import { useLanguage } from './useLanguage.js';
 
 // Import local assets for the carousel
@@ -129,9 +128,9 @@ function LandingPage() {
     event.preventDefault();
     const query = searchQuery.trim();
     if (query.length > 0) {
-      navigate(`/explore?q=${encodeURIComponent(query)}`);
+      navigate(withLanguage(`/explore?q=${encodeURIComponent(query)}`, language));
     } else {
-      navigate('/explore');
+      navigate(withLanguage('/explore', language));
     }
   }
 
@@ -204,7 +203,7 @@ function LandingPage() {
                 </p>
 
                 <div className="d-flex flex-wrap gap-3 mb-4">
-                  <Button variant="success" size="lg" style={{ backgroundColor: '#3e5a4d', borderColor: '#3e5a4d' }} onClick={() => navigate('/explore')}>
+                  <Button variant="success" size="lg" style={{ backgroundColor: '#3e5a4d', borderColor: '#3e5a4d' }} onClick={() => navigate(withLanguage('/explore', language))}>
                     {t('landing.hero.exploreMap')}
                   </Button>
                   <Button variant="outline-light" size="lg" onClick={() => document.getElementById('history').scrollIntoView()}>

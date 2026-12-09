@@ -7,18 +7,20 @@
  * three parts (#history, #princeton, #timeline); the landing page scrolls to
  * the part named after the # (see LandingPage.jsx), whether the visitor is on
  * it already or comes from the explore page. "Explore the archive" opens the
- * explore page, where it is shown as the current page. On a phone the buttons
- * fold into a menu behind a button at the right of the bar.
+ * explore page, where it is shown as the current page. On a screen narrower
+ * than 1,200 pixels (phones, tablets and small laptops) the buttons fold into
+ * a menu behind a button at the right of the bar: in Spanish, on the explore
+ * page in admin mode, the full bar needs about 1,250 pixels, and a bar that
+ * wrapped onto a second line would cover the top of the page.
  *
  * On the explore page the bar also holds the sign-in control (N9,
  * SignInButton.jsx) at its far right. It stays outside the phone menu, so the
- * visitor can always see whether they are signed in; on a phone it sits just
- * left of the menu's button.
+ * visitor can always see whether they are signed in; when the buttons are
+ * folded it sits just left of the menu's button.
  *
- * The texts come from the locale files under `nav.`. Links to the landing
- * page keep the language of the URL (?lang=es). The explore page is still in
- * English (team decision, 2026-11-15), so the link to it carries no language
- * and the explore page shows no language toggle.
+ * The language toggle (LanguageToggle.jsx) sits at the right of the bar on
+ * every page, inside the phone menu. The texts come from the locale files
+ * under `nav.`, and every link keeps the language of the URL (?lang=es).
  */
 
 import { Link } from 'react-router-dom';
@@ -26,7 +28,7 @@ import { Container, Nav, Navbar } from 'react-bootstrap';
 import { useTranslation } from 'react-i18next';
 import LanguageToggle from './LanguageToggle.jsx';
 import SignInButton from './SignInButton.jsx';
-import { landingLink } from './language.js';
+import { landingLink, pageLink } from './language.js';
 import { useLanguage } from './useLanguage.js';
 
 /**
@@ -45,9 +47,8 @@ const LANDING_LINKS = [
  *
  * @param {object} props
  * @param {'landing'|'explore'|'other'} props.page The page the bar heads:
- *   the landing page shows the language toggle, the explore page marks
- *   "Explore the archive" as the current page and shows the sign-in control,
- *   and other pages (still in English) show neither.
+ *   the explore page marks "Explore the archive" as the current page and
+ *   shows the sign-in control; the others show neither.
  * @param {boolean} [props.adminMode] Whether an admin is in admin mode (A1),
  *   which the bar shows with a badge beside the site name.
  * @param {?function(): void} [props.onToggleAdminMode] Switches between admin
@@ -61,7 +62,7 @@ function SiteNav({ page, adminMode = false, onToggleAdminMode = null }) {
 
   return (
     // collapseOnSelect closes the phone menu once a button is chosen.
-    <Navbar expand="md" sticky="top" data-bs-theme="dark" collapseOnSelect className="site-nav">
+    <Navbar expand="xl" sticky="top" data-bs-theme="dark" collapseOnSelect className="site-nav">
       <Container fluid className="px-3 px-md-4">
         {/* The site's own name, the same in every language */}
         <div className="d-flex align-items-center gap-2 min-w-0">
@@ -69,8 +70,8 @@ function SiteNav({ page, adminMode = false, onToggleAdminMode = null }) {
             Los Gauchos Judíos
           </Navbar.Brand>
           {onExplore && adminMode && (
-            <span className="admin-mode-badge" aria-label="Admin mode active">
-              ADMIN MODE
+            <span className="admin-mode-badge" aria-label={t('nav.adminModeActive')}>
+              {t('nav.adminMode')}
             </span>
           )}
         </div>
@@ -79,7 +80,7 @@ function SiteNav({ page, adminMode = false, onToggleAdminMode = null }) {
         <Navbar.Collapse id="site-nav-links">
           {/* activeKey is set, because Nav would otherwise mark the last
               button clicked as current, and keep it marked after scrolling */}
-          <Nav className="ms-auto align-items-md-center" activeKey={onExplore ? 'explore' : null}>
+          <Nav className="ms-auto align-items-xl-center" activeKey={onExplore ? 'explore' : null}>
             {LANDING_LINKS.map((link) => (
               <Nav.Link key={link.key} as={Link} to={landingLink(link.id, language)} eventKey={link.key}>
                 {t(`nav.${link.key}`)}
@@ -87,7 +88,7 @@ function SiteNav({ page, adminMode = false, onToggleAdminMode = null }) {
             ))}
             <Nav.Link
               as={Link}
-              to="/explore"
+              to={pageLink('/explore', language)}
               eventKey="explore"
               aria-current={onExplore ? 'page' : undefined}
               className="site-nav-explore"
@@ -95,11 +96,9 @@ function SiteNav({ page, adminMode = false, onToggleAdminMode = null }) {
               {t('nav.explore')}
             </Nav.Link>
           </Nav>
-          {page === 'landing' && (
-            <div className="site-nav-language">
-              <LanguageToggle onDark />
-            </div>
-          )}
+          <div className="site-nav-language">
+            <LanguageToggle onDark />
+          </div>
         </Navbar.Collapse>
         {/* After the menu, so that a wide screen shows it at the far right;
             index.css moves it before the menu's button on a phone */}

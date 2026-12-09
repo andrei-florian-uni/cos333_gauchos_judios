@@ -28,9 +28,14 @@
  * out, far past the aerial into empty grey space, but keeps a small margin
  * around it and room beside it for the panels, so each corner can still be
  * brought into view.
+ *
+ * Its words (legend, tooltips, chooser, labels, notices) come from the locale
+ * files under `map.`, in the language of the page; the labels and the zoom
+ * buttons, which Leaflet draws itself, are made again when it changes.
  */
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   MapContainer, Marker, Polygon, TileLayer, Tooltip, ZoomControl, useMap, useMapEvents,
 } from 'react-leaflet';
@@ -41,6 +46,7 @@ import {
   resolveLayout, shapeStyle,
 } from './mapLayout.js';
 import { personNames } from './labels.js';
+import { errorText } from './api.js';
 
 const ALLOW_DEMO_LAYOUT = import.meta.env.VITE_MAP_DEMO_LAYOUT === 'true';
 // The aerial's tiles ship with the site (cut by stone_mapping/make_tiles.py into public/tiles).
@@ -57,10 +63,11 @@ const PAN_MARGIN = 100;           // screen pixels of margin the map may show ar
  * the results list and record pane write it (see labels.js).
  *
  * @param {object} person A person from /api/map/graves (the four name columns).
+ * @param {function} t i18next's translation function.
  * @returns {string} The name, or "Unidentified" when neither is on record.
  */
-function personName(person) {
-  return personNames(person).primary;
+function personName(person, t) {
+  return personNames(person, t).primary;
 }
 
 /**
@@ -218,13 +225,15 @@ function MapBounds({ width, height, coveredRef }) {
  * photo-only grave, cut short when an area holds many.
  *
  * @param {object} shape A shape from groupShapes in mapLayout.js.
+ * @param {function} t i18next's translation function.
  * @returns {Array<string>} The lines to show.
  */
-function tooltipLines(shape) {
+function tooltipLines(shape, t) {
   const MAX_LINES = 6;
-  const lines = shape.entries.map((entry) => (entry.person ? personName(entry.person) : `Photos only (${entry.ref})`));
+  const lines = shape.entries.map((entry) => (
+    entry.person ? personName(entry.person, t) : t('map.photosOnlyRef', { ref: entry.ref })));
   if (lines.length <= MAX_LINES) return lines;
-  return [...lines.slice(0, MAX_LINES - 1), `and ${lines.length - MAX_LINES + 1} more`];
+  return [...lines.slice(0, MAX_LINES - 1), t('map.andMore', { count: lines.length - MAX_LINES + 1 })];
 }
 
 /**
@@ -241,6 +250,7 @@ function tooltipLines(shape) {
  * @returns {JSX.Element} The outline, with a tooltip naming its people.
  */
 const ShapeOutline = memo(function ShapeOutline({ shape, isMatch, isSelected, onClick }) {
+  const { t } = useTranslation();
   const polygonRef = useRef(null);
   const clickable = shape.entries.length > 0;
   const eventHandlers = useMemo(
@@ -265,9 +275,9 @@ const ShapeOutline = memo(function ShapeOutline({ shape, isMatch, isSelected, on
     >
       {clickable && (
         <Tooltip sticky>
-          {tooltipLines(shape).map((line) => <div key={line}>{line}</div>)}
+          {tooltipLines(shape, t).map((line) => <div key={line}>{line}</div>)}
           <div className="text-muted small">
-            {shared ? `${shape.graves.length} graves not yet located exactly` : shape.refs[0]}
+            {shared ? t('map.notLocated', { count: shape.graves.length }) : shape.refs[0]}
           </div>
         </Tooltip>
       )}
@@ -366,15 +376,16 @@ function chooserPosition(point, size) {
  * @returns {JSX.Element} The chooser.
  */
 function SharedStoneChooser({ chooser, onPick, onClose }) {
+  const { t } = useTranslation();
   const { shape, position } = chooser;
   const shared = shape.graves.length > 1;
   return (
-    <div className="map-chooser shadow" style={position} role="dialog" aria-label="Choose a person">
+    <div className="map-chooser shadow" style={position} role="dialog" aria-label={t('map.choosePerson')}>
       <div className="d-flex justify-content-between align-items-center mb-1 gap-2">
         <span className="small text-muted">
-          {shared ? `${shape.graves.length} graves not yet located exactly` : `Shared stone · ${shape.refs[0]}`}
+          {shared ? t('map.notLocated', { count: shape.graves.length }) : t('map.sharedStone', { ref: shape.refs[0] })}
         </span>
-        <button type="button" className="btn-close btn-sm" aria-label="Close" onClick={onClose} />
+        <button type="button" className="btn-close btn-sm" aria-label={t('common.close')} onClick={onClose} />
       </div>
       <div className="map-chooser-list">
         {shape.entries.map((entry) => (
@@ -384,7 +395,7 @@ function SharedStoneChooser({ chooser, onPick, onClose }) {
             className="map-chooser-person"
             onClick={() => onPick(entry.ref, entry.person?.person_id ?? null)}
           >
-            {entry.person ? personName(entry.person) : 'Photos only'}
+            {entry.person ? personName(entry.person, t) : t('map.photosOnly')}
             {shared && <span className="d-block text-muted small">{entry.ref}</span>}
           </button>
         ))}
@@ -403,6 +414,7 @@ function SharedStoneChooser({ chooser, onPick, onClose }) {
  * @returns {JSX.Element} The legend.
  */
 function MapLegend({ shapes }) {
+  const { t } = useTranslation();
   // Open on a wide screen; folded on a phone, where the map has little room.
   const [open, setOpen] = useState(() => !window.matchMedia?.('(max-width: 767.98px)').matches);
   const entries = useMemo(() => legendEntries(shapes), [shapes]);
@@ -415,7 +427,7 @@ function MapLegend({ shapes }) {
         aria-controls="map-legend-entries"
         onClick={() => setOpen((isOpen) => !isOpen)}
       >
-        Legend <span aria-hidden="true">{open ? '▾' : '▸'}</span>
+        {t('map.legend')} <span aria-hidden="true">{open ? '▾' : '▸'}</span>
       </button>
       {open && (
         <div id="map-legend-entries" className="mt-1">
@@ -430,7 +442,7 @@ function MapLegend({ shapes }) {
                   borderWidth: entry.weight >= 4 ? '3px' : '2px',
                 }}
               />
-              {entry.label}
+              {t(`map.states.${entry.key}`)}
             </div>
           ))}
         </div>
@@ -445,7 +457,8 @@ function MapLegend({ shapes }) {
  * @param {object} props
  * @param {?{image: ?object, graves: Array<object>}} props.mapData The answer of
  *   /api/map/graves, or null while it loads.
- * @param {?string} props.loadError Why the graves could not be loaded, or null.
+ * @param {?string} props.loadError Why the graves could not be loaded, as an
+ *   error code (see api.js › errorText), or null.
  * @param {Set<string>} props.matchRefs The references of the graves in the
  *   search results; keep the same Set while the results do not change.
  * @param {?string} props.selectedRef The reference of the grave open in the record pane.
@@ -456,6 +469,7 @@ function MapLegend({ shapes }) {
  * @returns {JSX.Element} The map, with its legend and any message.
  */
 function CemeteryMap({ mapData, loadError, matchRefs, selectedRef, onOpenRecord, coveredRef }) {
+  const { t, i18n } = useTranslation();
   const [chooser, setChooser] = useState(null);
   // The map's frame, measured to keep the chooser inside it.
   const frameRef = useRef(null);
@@ -464,10 +478,11 @@ function CemeteryMap({ mapData, loadError, matchRefs, selectedRef, onOpenRecord,
     () => (mapData ? resolveLayout(mapData, ALLOW_DEMO_LAYOUT) : null),
     [mapData],
   );
-  // The labels, on the aerial only: the demo grid's rows are not where the real ones are.
+  // The labels, on the aerial only: the demo grid's rows are not where the real
+  // ones are. `t` changes with the language, which writes them again.
   const labels = useMemo(
-    () => (layout && !layout.demo ? mapLabels(layout.graves, mapData.image) : null),
-    [layout, mapData],
+    () => (layout && !layout.demo ? mapLabels(layout.graves, mapData.image, t) : null),
+    [layout, mapData, t],
   );
   // The whole drawing, as Leaflet bounds; the same array while the layout is.
   // The aerial's tile layer, or null when there is none to draw (demo grid, no size).
@@ -518,7 +533,13 @@ function CemeteryMap({ mapData, loadError, matchRefs, selectedRef, onOpenRecord,
           attributionControl={false}
           className="cemetery-map-canvas"
         >
-          <ZoomControl position="topright" />
+          {/* Keyed by the language, since Leaflet sets the buttons' titles only once */}
+          <ZoomControl
+            key={i18n.language}
+            position="topright"
+            zoomInTitle={t('map.zoomIn')}
+            zoomOutTitle={t('map.zoomOut')}
+          />
           {tiles && <TileLayer {...tiles} />}
           {layout.shapes.map((shape) => (
             <ShapeOutline
@@ -550,15 +571,13 @@ function CemeteryMap({ mapData, loadError, matchRefs, selectedRef, onOpenRecord,
       )}
 
       {layout?.demo && (
-        <div className="map-notice" role="note">
-          Demo layout: graves are set out in a grid by section, row and stone, not where they really lie.
-        </div>
+        <div className="map-notice" role="note">{t('map.demoLayout')}</div>
       )}
       {layout && !layout.demo && layout.graves.length === 0 && (
-        <div className="map-notice" role="note">No graves have been placed on the map yet.</div>
+        <div className="map-notice" role="note">{t('map.nonePlaced')}</div>
       )}
-      {!layout && !loadError && <div className="map-notice" role="status">Loading the cemetery map…</div>}
-      {loadError && <div className="map-notice map-notice-error" role="alert">{loadError}</div>}
+      {!layout && !loadError && <div className="map-notice" role="status">{t('map.loading')}</div>}
+      {loadError && <div className="map-notice map-notice-error" role="alert">{errorText(t, loadError)}</div>}
 
       {layout && <MapLegend shapes={layout.shapes} />}
     </div>
