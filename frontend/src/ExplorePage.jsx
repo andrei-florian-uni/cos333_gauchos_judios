@@ -15,7 +15,7 @@
  * at a time.
  *
  * The search lives in the URL (?q=…, plus any filters, such as
- * &death_from=1920§ion=women), so a search from the landing page, a shared
+ * &death_from=1920&section=women), so a search from the landing page, a shared
  * link and the browser's Back button all show the right list; clearing the
  * name and the filters collapses the panel again.
  *
@@ -228,7 +228,7 @@ function ExplorePage() {
   const urlParams = searchOnly.toString();
   const filters = useMemo(() => readFilters(new URLSearchParams(urlParams)), [urlParams]);
   const filtersSet = hasFilters(filters);
-  // The whole search (name and filters) as one string, e.g. "q=Eva§ion=women".
+  // The whole search (name and filters) as one string, e.g. "q=Eva&section=women".
   const searchString = searchParamsFor(urlQuery, filters).toString();
 
   // Everyone in the archive, loaded once from /api/map/graves, as the list's

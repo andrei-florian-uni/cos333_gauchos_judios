@@ -77,7 +77,7 @@ const SEARCH_LIMIT = 1000;
  *   does not answer with JSON; an AbortError when `signal` cancels the request.
  */
 export async function searchArchive(query, filters, signal) {
-  // e.g. /api/search?q=Eva&death_from=1920§ion=women&limit=1000;
+  // e.g. /api/search?q=Eva&death_from=1920&section=women&limit=1000;
   // URLSearchParams encodes each value.
   const params = searchParamsFor(query, filters);
   params.set('limit', String(SEARCH_LIMIT));

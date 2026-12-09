@@ -218,7 +218,7 @@ function RecordPane({
         <div className="flex-grow-1 min-w-0">
           <div className="record-dates">
             {years !== '—' && <span>{years}</span>}
-            {years !== '—' && hebrewDeathDate && <span className="mx-2 text-muted">·</span>}
+            {years !== '—' && hebrewDeathDate && <span className="mx-2 text-muted">&middot;</span>}
             {hebrewDeathDate && <span>{hebrewDeathDate}</span>}
           </div>
           <hr className="my-2" style={{ borderColor: '#d4cbb8' }} />
