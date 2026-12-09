@@ -5,6 +5,12 @@
  * one place: the VITE_API_URL build variable. `.env.development` points it at
  * the local Flask server; the deployed site gets the Render web service's
  * HTTPS address from Render's environment settings.
+ *
+ * A request that fails throws an ApiError, which names what went wrong by a
+ * code rather than in English: one of this module's own (e.g.
+ * 'search_failed') or the `code` of the API's answer (e.g.
+ * 'person_not_found'). The page that shows it writes it in the visitor's
+ * language with `errorText` (locale files, `errors.<code>`).
  */
 
 import { authorizedFetch } from './auth.js';
@@ -13,10 +19,43 @@ import { searchParamsFor } from './searchFilters.js';
 // The API's address without a trailing slash; empty means the site's own origin.
 export const API_URL = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
 
-const SEARCH_FAILED = 'The search could not be completed. Please try again.';
-const ARCHIVE_FAILED = 'The archive could not be loaded. Please try again.';
-const RECORD_FAILED = 'The record could not be loaded. Please try again.';
-const RECORD_NOT_FOUND = 'This grave record was not found.';
+const SEARCH_FAILED = 'search_failed';
+const ARCHIVE_FAILED = 'archive_failed';
+const RECORD_FAILED = 'record_failed';
+const RECORD_NOT_FOUND = 'grave_not_found';
+const NO_RESPONSE = 'no_response';
+const SAVE_FAILED = 'save_failed';
+
+/** A request that failed, named by the code of what went wrong (see errorText). */
+export class ApiError extends Error {
+  /**
+   * @param {string} code What went wrong, e.g. 'search_failed' or the API's
+   *   own code, such as 'person_not_found'.
+   * @param {object} [details]
+   * @param {*} [details.cause] The error that caused it, if any.
+   * @param {?object} [details.fieldCodes] For a form, each field's problem as
+   *   the API gives it, e.g. { birth_day: { code: 'whole_number', low: 1, high: 31 } }.
+   */
+  constructor(code, { cause = undefined, fieldCodes = null } = {}) {
+    super(code, cause === undefined ? undefined : { cause });
+    this.name = 'ApiError';
+    this.code = code;
+    this.fieldCodes = fieldCodes;
+  }
+}
+
+/**
+ * Writes an error code out in the visitor's language: the locale files'
+ * `errors.<code>`, or a general message for a code they do not know.
+ *
+ * @param {function} t i18next's translation function.
+ * @param {?string} code The code, e.g. 'search_failed'; null for none.
+ * @param {object} [values] Values the message names, e.g. { date: '21 May 2027' }.
+ * @returns {string} The message.
+ */
+export function errorText(t, code, values = {}) {
+  return t(`errors.${code || 'unknown'}`, { ...values, defaultValue: t('errors.unknown') });
+}
 
 // The most results a search asks for: the API's largest limit, more than the
 // archive's people, so that every match comes back and the page shows them
@@ -34,7 +73,7 @@ const SEARCH_LIMIT = 1000;
  *   holds person_id, ref, section, row, stone, name_es, surname_es, name_he,
  *   surname_he, birth_year, birth_year_upper, death_year, death_year_upper,
  *   photo and score.
- * @throws {Error} When the API cannot be reached, answers with an error or
+ * @throws {ApiError} When the API cannot be reached, answers with an error or
  *   does not answer with JSON; an AbortError when `signal` cancels the request.
  */
 export async function searchArchive(query, filters, signal) {
@@ -48,10 +87,10 @@ export async function searchArchive(query, filters, signal) {
   } catch (err) {
     // A cancelled request is passed on as it is; a network failure gets a plain message.
     if (err.name === 'AbortError') throw err;
-    throw new Error(SEARCH_FAILED, { cause: err });
+    throw new ApiError(SEARCH_FAILED, { cause: err });
   }
   if (!response.ok) {
-    throw new Error(SEARCH_FAILED);
+    throw new ApiError(SEARCH_FAILED);
   }
   // A missing VITE_API_URL sends the request to the website itself, which
   // answers with its HTML page rather than JSON; report that plainly too.
@@ -59,7 +98,7 @@ export async function searchArchive(query, filters, signal) {
     const data = await response.json();
     return data.results || [];
   } catch (err) {
-    throw new Error(SEARCH_FAILED, { cause: err });
+    throw new ApiError(SEARCH_FAILED, { cause: err });
   }
 }
 
@@ -77,7 +116,7 @@ export async function searchArchive(query, filters, signal) {
  *   outline (null until the grave is placed on the map), photo, and persons:
  *   the people on the stone, ordered by name, each with person_id, the four
  *   name columns, birth_year, birth_year_upper, death_year and death_year_upper.
- * @throws {Error} When the API cannot be reached, answers with an error or
+ * @throws {ApiError} When the API cannot be reached, answers with an error or
  *   does not answer with JSON; an AbortError when `signal` cancels the request.
  */
 export async function getMapGraves(signal) {
@@ -86,14 +125,14 @@ export async function getMapGraves(signal) {
     response = await fetch(`${API_URL}/api/map/graves`, { signal });
   } catch (err) {
     if (err.name === 'AbortError') throw err;
-    throw new Error(ARCHIVE_FAILED, { cause: err });
+    throw new ApiError(ARCHIVE_FAILED, { cause: err });
   }
-  if (!response.ok) throw new Error(ARCHIVE_FAILED);
+  if (!response.ok) throw new ApiError(ARCHIVE_FAILED);
   try {
     const data = await response.json();
     return { image: data.image || null, graves: data.graves || [] };
   } catch (err) {
-    throw new Error(ARCHIVE_FAILED, { cause: err });
+    throw new ApiError(ARCHIVE_FAILED, { cause: err });
   }
 }
 
@@ -103,7 +142,7 @@ export async function getMapGraves(signal) {
  * @param {string} ref The grave's reference, e.g. "W-12-4".
  * @returns {Promise<object>} The grave: ref, section, row, stone, persons
  *   (every column of each person on the stone) and photos (main photo first).
- * @throws {Error} When the API cannot be reached, knows no such grave or does
+ * @throws {ApiError} When the API cannot be reached, knows no such grave or does
  *   not answer with JSON.
  */
 export async function getRecord(ref) {
@@ -111,14 +150,14 @@ export async function getRecord(ref) {
   try {
     response = await fetch(`${API_URL}/api/graves/${encodeURIComponent(ref)}`);
   } catch (err) {
-    throw new Error(RECORD_FAILED, { cause: err });
+    throw new ApiError(RECORD_FAILED, { cause: err });
   }
-  if (response.status === 404) throw new Error(RECORD_NOT_FOUND);
-  if (!response.ok) throw new Error(RECORD_FAILED);
+  if (response.status === 404) throw new ApiError(RECORD_NOT_FOUND);
+  if (!response.ok) throw new ApiError(RECORD_FAILED);
   try {
     return await response.json();
   } catch (err) {
-    throw new Error(RECORD_FAILED, { cause: err });
+    throw new ApiError(RECORD_FAILED, { cause: err });
   }
 }
 
@@ -129,7 +168,9 @@ export async function getRecord(ref) {
  * @param {'PUT'|'POST'} method The HTTP method.
  * @param {object} payload The person fields from the admin form.
  * @returns {Promise<object>} The saved person row from the server.
- * @throws {Error} With optional `fields` map when validation fails or the server errors.
+ * @throws {ApiError} When the server cannot be reached ('no_response') or
+ *   refuses the write: the API's code (e.g. 'invalid_fields', with each field's
+ *   problem in `fieldCodes`), else 'save_failed'.
  */
 async function savePersonRequest(path, method, payload) {
   let response;
@@ -140,7 +181,7 @@ async function savePersonRequest(path, method, payload) {
       body: JSON.stringify(payload),
     });
   } catch (err) {
-    throw new Error('The server did not respond. Your edits are still in the form.', { cause: err });
+    throw new ApiError(NO_RESPONSE, { cause: err });
   }
   let data = {};
   try {
@@ -149,9 +190,7 @@ async function savePersonRequest(path, method, payload) {
     // Non-JSON error response; handled below.
   }
   if (!response.ok) {
-    const error = new Error(data.error || 'Could not save your changes.');
-    if (data.fields) error.fields = data.fields;
-    throw error;
+    throw new ApiError(data.code || SAVE_FAILED, { fieldCodes: data.field_codes || null });
   }
   return data.person;
 }
@@ -162,7 +201,7 @@ async function savePersonRequest(path, method, payload) {
  * @param {string} personId The person's UUID.
  * @param {object} payload The edited person fields.
  * @returns {Promise<object>} The updated person row from the server.
- * @throws {Error} With optional `fields` map when validation fails or the server errors.
+ * @throws {ApiError} As savePersonRequest.
  */
 export function updatePerson(personId, payload) {
   return savePersonRequest(`/admin/persons/${encodeURIComponent(personId)}`, 'PUT', payload);
@@ -174,7 +213,7 @@ export function updatePerson(personId, payload) {
  * @param {string} ref The grave's reference, e.g. "W-12-4".
  * @param {object} payload The new person fields.
  * @returns {Promise<object>} The created person row from the server.
- * @throws {Error} With optional `fields` map when validation fails or the server errors.
+ * @throws {ApiError} As savePersonRequest.
  */
 export function createPerson(ref, payload) {
   return savePersonRequest(`/admin/graves/${encodeURIComponent(ref)}/persons`, 'POST', payload);

@@ -14,17 +14,16 @@
  */
 
 import { API_URL } from './api.js';
+import { readLanguage, withLanguage } from './language.js';
 
 const STORAGE_KEY = 'session';
 
-/** What the visitor is told, for each `signin_error` the API puts in the URL. */
-const SIGN_IN_MESSAGES = {
-  cancelled: 'Sign-in was cancelled.',
-  unverified: 'Your Google email address is not verified, so you could not be signed in.',
-  failed: 'You could not be signed in. Please try again.',
-};
-
-const SESSION_EXPIRED = 'Your sign-in has expired. Please sign in again.';
+/**
+ * The `signin_error` codes the API puts in the URL that the site has words
+ * for (SignInButton.jsx shows them as signIn.messages.<code>); any other is
+ * shown as 'failed'. The notice 'expired' comes from the site itself.
+ */
+const SIGN_IN_ERRORS = ['cancelled', 'unverified', 'failed'];
 
 /**
  * Reads the session kept in this tab, if there is one.
@@ -44,7 +43,8 @@ function readStoredSession() {
 /**
  * The state components see, replaced (never changed in place) on every change:
  * `session` is { user: {name, email, is_admin}, accessToken, refreshToken } or
- * null, and `message` a notice about signing in, or ''.
+ * null, and `message` the code of a notice about signing in ('cancelled',
+ * 'unverified', 'failed' or 'expired'; see SIGN_IN_ERRORS), or ''.
  */
 let state = { session: readStoredSession(), message: '' };
 const listeners = new Set();
@@ -104,11 +104,13 @@ export function signIn() {
 
 /**
  * Signs out. The tokens are forgotten first, so this works even when the API
- * cannot be reached; the API then sends the browser to /logout.
+ * cannot be reached; the API then sends the browser to /logout, in the
+ * language of the page being viewed (?lang=, see language.js).
  */
 export function signOut() {
   clearSession();
-  window.location.assign(`${API_URL}/logoutapp`);
+  const language = readLanguage(new URLSearchParams(window.location.search));
+  window.location.assign(withLanguage(`${API_URL}/logoutapp`, language));
 }
 
 /**
@@ -144,8 +146,7 @@ export async function completeSignIn() {
   window.history.replaceState(window.history.state, '', url);
 
   if (nonce === null) {
-    const known = Object.hasOwn(SIGN_IN_MESSAGES, error);
-    setState({ message: SIGN_IN_MESSAGES[known ? error : 'failed'] });
+    setState({ message: SIGN_IN_ERRORS.includes(error) ? error : 'failed' });
     return;
   }
   try {
@@ -159,7 +160,7 @@ export async function completeSignIn() {
       message: '',
     });
   } catch {
-    setState({ message: SIGN_IN_MESSAGES.failed });
+    setState({ message: 'failed' });
   }
 }
 
@@ -188,7 +189,7 @@ async function requestAccessToken() {
   // The visitor signed out meanwhile: do not sign them back in.
   if (state.session !== session) return false;
   if (response.status === 401) {
-    setState({ session: null, message: SESSION_EXPIRED });
+    setState({ session: null, message: 'expired' });
     return false;
   }
   if (!data?.access_token) return false;

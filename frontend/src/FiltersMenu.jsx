@@ -10,10 +10,14 @@
  * The pop-up is a react-bootstrap Dropdown, which already positions the menu
  * under its button, closes it on Esc or on a click outside, and handles
  * clicks on the button itself while the menu is open.
+ *
+ * Its words come from the locale files under `filters.`.
  */
 
 import { useState } from 'react';
 import { Button, CloseButton, Dropdown, Form, OverlayTrigger, Tooltip } from 'react-bootstrap';
+import { useTranslation } from 'react-i18next';
+import { sectionName } from './labels.js';
 import {
   BIRTH_SLIDER, DEATH_SLIDER, NO_FILTERS, SECTIONS, describeFilters, describeYearRange,
 } from './searchFilters.js';
@@ -41,6 +45,7 @@ function percentAlong(year, range) {
  * each handle as a normal slider.
  *
  * @param {object} props
+ * @param {string} props.id A name for its ids, e.g. "death".
  * @param {string} props.label The slider's name, e.g. "Year of death".
  * @param {{min: number, max: number}} props.range The slider's two ends.
  * @param {string} props.from The earliest year chosen, or '' for none.
@@ -49,12 +54,13 @@ function percentAlong(year, range) {
  *   earliest and latest years ('' for an end left open) whenever a handle moves.
  * @returns {JSX.Element} The labelled slider.
  */
-function YearRangeSlider({ label, range, from, to, onChange }) {
+function YearRangeSlider({ id, label, range, from, to, onChange }) {
+  const { t } = useTranslation();
   // Where each handle sits: an unset bound sits at its end of the slider.
   const low = from === '' ? range.min : Number(from);
   const high = to === '' ? range.max : Number(to);
   const isSet = from !== '' || to !== '';
-  const labelId = `${label.toLowerCase().replaceAll(' ', '-')}-label`;
+  const labelId = `year-range-${id}-label`;
 
   /**
    * Moves the left handle, never past the right one.
@@ -86,7 +92,7 @@ function YearRangeSlider({ label, range, from, to, onChange }) {
       <div className="d-flex justify-content-between align-items-baseline">
         <span id={labelId} className="fw-semibold">{label}</span>
         <span className={isSet ? 'year-range-value is-set' : 'year-range-value'}>
-          {describeYearRange(from, to)}
+          {describeYearRange(from, to, t)}
         </span>
       </div>
       <div className={isSet ? 'year-range is-set' : 'year-range'}>
@@ -106,7 +112,7 @@ function YearRangeSlider({ label, range, from, to, onChange }) {
           step={1}
           value={Math.min(Math.max(low, range.min), range.max)}
           onChange={handleLowChange}
-          aria-label={`${label}, earliest`}
+          aria-label={t('filters.earliest', { label })}
           style={{ zIndex: lowOnTop ? 3 : 2 }}
         />
         <input
@@ -116,7 +122,7 @@ function YearRangeSlider({ label, range, from, to, onChange }) {
           step={1}
           value={Math.min(Math.max(high, range.min), range.max)}
           onChange={handleHighChange}
-          aria-label={`${label}, latest`}
+          aria-label={t('filters.latest', { label })}
           style={{ zIndex: lowOnTop ? 2 : 3 }}
         />
       </div>
@@ -139,6 +145,7 @@ function YearRangeSlider({ label, range, from, to, onChange }) {
  * @returns {JSX.Element} The filters form.
  */
 function FiltersForm({ filters, onApply, onClose }) {
+  const { t } = useTranslation();
   const [draft, setDraft] = useState(filters);
 
   /**
@@ -161,12 +168,13 @@ function FiltersForm({ filters, onApply, onClose }) {
   return (
     <Form onSubmit={handleSubmit}>
       <div className="d-flex justify-content-between align-items-center mb-3">
-        <h2 className="h5 mb-0">Filters</h2>
-        <CloseButton aria-label="Close filters" onClick={onClose} />
+        <h2 className="h5 mb-0">{t('filters.title')}</h2>
+        <CloseButton aria-label={t('filters.close')} onClick={onClose} />
       </div>
 
       <YearRangeSlider
-        label="Year of birth"
+        id="birth"
+        label={t('filters.yearOfBirth')}
         range={BIRTH_SLIDER}
         from={draft.birth_from}
         to={draft.birth_to}
@@ -174,7 +182,8 @@ function FiltersForm({ filters, onApply, onClose }) {
       />
 
       <YearRangeSlider
-        label="Year of death"
+        id="death"
+        label={t('filters.yearOfDeath')}
         range={DEATH_SLIDER}
         from={draft.death_from}
         to={draft.death_to}
@@ -182,15 +191,15 @@ function FiltersForm({ filters, onApply, onClose }) {
       />
 
       <fieldset className="mb-3">
-        <legend className="fs-6 fw-semibold mb-1">Section</legend>
-        {[{ value: '', label: 'Any' }, ...SECTIONS].map((option) => (
+        <legend className="fs-6 fw-semibold mb-1">{t('filters.section')}</legend>
+        {[{ value: '' }, ...SECTIONS].map((option) => (
           <Form.Check
             inline
             type="radio"
             key={option.value || 'any'}
             id={`filter-section-${option.value || 'any'}`}
             name="filter-section"
-            label={option.label}
+            label={option.value ? sectionName(option.value, t, true) : t('filters.any')}
             checked={draft.section === option.value}
             onChange={() => update({ section: option.value })}
           />
@@ -198,30 +207,24 @@ function FiltersForm({ filters, onApply, onClose }) {
       </fieldset>
 
       <Form.Group className="mb-3" controlId="filter-row">
-        <Form.Label className="fw-semibold mb-1">Row</Form.Label>
+        <Form.Label className="fw-semibold mb-1">{t('filters.row')}</Form.Label>
         <Form.Control
           type="text"
           value={draft.row}
           onChange={(e) => update({ row: e.target.value })}
-          placeholder="Any, e.g. 12"
+          placeholder={t('filters.rowPlaceholder')}
           maxLength={20}
         />
       </Form.Group>
 
       {/* One line in view; how the year sliders treat each date is in the tooltip */}
       <p className="small text-muted d-flex align-items-center gap-2">
-        A slider at its full range means any year.
+        {t('filters.sliderNote')}
         <OverlayTrigger
           placement="top"
-          overlay={(
-            <Tooltip id="filters-years-help">
-              Dates worked out from a Hebrew date or an age at death count when
-              their range touches the years chosen. People with no date on
-              record drop out once a slider moves.
-            </Tooltip>
-          )}
+          overlay={<Tooltip id="filters-years-help">{t('filters.sliderHelp')}</Tooltip>}
         >
-          <button type="button" className="filters-help" aria-label="How the year filters work">
+          <button type="button" className="filters-help" aria-label={t('filters.sliderHelpLabel')}>
             <span aria-hidden="true">i</span>
           </button>
         </OverlayTrigger>
@@ -229,10 +232,10 @@ function FiltersForm({ filters, onApply, onClose }) {
 
       <div className="d-flex justify-content-between align-items-center border-top pt-3">
         <Button variant="link" className="p-0 filters-clear" onClick={() => setDraft({ ...NO_FILTERS })}>
-          Clear all
+          {t('filters.clearAll')}
         </Button>
         <Button type="submit" className="filters-apply">
-          Show results
+          {t('filters.showResults')}
         </Button>
       </div>
     </Form>
@@ -249,8 +252,9 @@ function FiltersForm({ filters, onApply, onClose }) {
  * @returns {JSX.Element} The button and its pop-up.
  */
 function FiltersMenu({ filters, onApply }) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
-  const count = describeFilters(filters).length;
+  const count = describeFilters(filters, t).length;
 
   /**
    * Closes the pop-up and passes the chosen filters to the page.
@@ -266,11 +270,11 @@ function FiltersMenu({ filters, onApply }) {
   return (
     <Dropdown show={open} onToggle={(nextShow) => setOpen(nextShow)} autoClose="outside">
       <Dropdown.Toggle variant="" className="filters-toggle" id="search-filters-toggle">
-        Filters
+        {t('filters.button')}
         {count > 0 && (
           <span className="filters-count">
             {count}
-            <span className="visually-hidden"> in use</span>
+            <span className="visually-hidden"> {t('filters.inUse')}</span>
           </span>
         )}
       </Dropdown.Toggle>

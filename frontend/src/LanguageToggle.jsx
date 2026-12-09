@@ -1,7 +1,6 @@
 /**
  * The language toggle (🇦🇷 ES | 🇺🇸 EN), at the right of the navigation bar
- * (SiteNav.jsx) on the landing and privacy pages, the only ones translated so
- * far; the bar will show the toggle on the other pages once they are.
+ * (SiteNav.jsx) on every page.
  *
  * Choosing a language rewrites ?lang= in the current URL (language.js) and
  * keeps everything else in it, such as a search and its filters. It replaces

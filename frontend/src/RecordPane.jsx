@@ -23,10 +23,14 @@
  * In admin mode (A3, A4) a person's additional details become the editable
  * AdminRecordForm; on a photo-only record it opens a blank form to add a
  * person, while the rest of the record stays as it is.
+ *
+ * Its words come from the locale files under `record.`; carved names, dates'
+ * numbers and the epitaph are shown as they are.
  */
 
 import { useEffect, useState } from 'react';
 import { Button, Collapse } from 'react-bootstrap';
+import { useTranslation } from 'react-i18next';
 import { describeYears, formatHebrewDate, formatPersonDate, hasValue, isDerivedDate } from './recordDates.js';
 import { describeLocation, displayLatinName, personNames } from './labels.js';
 import { thumbnailUrl } from './cloudinary.js';
@@ -34,15 +38,10 @@ import AdminRecordForm from './AdminRecordForm.jsx';
 import PhotoLightbox from './PhotoLightbox.jsx';
 import RememberBlock from './RememberBlock.jsx';
 import { shareLink } from './recordLinks.js';
+import { useLanguage } from './useLanguage.js';
 
 /** How long the Share button says "Link copied", in milliseconds. */
 const COPIED_TIME = 2500;
-
-/** The note under a derived date, saying where it comes from. */
-const DERIVED_NOTES = {
-  death: 'worked out from the Hebrew date',
-  birth: 'estimated from the age at death',
-};
 
 /**
  * One labelled field of the Additional details section. A missing value
@@ -58,6 +57,7 @@ const DERIVED_NOTES = {
  * @returns {JSX.Element} The label and its value.
  */
 function DetailField({ label, value, isHebrew = false, note = null, wide = false }) {
+  const { t } = useTranslation();
   return (
     <div className={wide ? 'detail-field detail-wide' : 'detail-field'}>
       <div className="fw-semibold small text-muted mb-1">{label}</div>
@@ -69,7 +69,7 @@ function DetailField({ label, value, isHebrew = false, note = null, wide = false
           {note && <div className="small text-muted">{note}</div>}
         </>
       ) : (
-        <span className="redacted">Not on record</span>
+        <span className="redacted">{t('common.notOnRecord')}</span>
       )}
     </div>
   );
@@ -85,6 +85,9 @@ function DetailField({ label, value, isHebrew = false, note = null, wide = false
  * @returns {JSX.Element} The button.
  */
 function ShareButton({ record }) {
+  const { t } = useTranslation();
+  // The link opens in the language of the page (N5).
+  const language = useLanguage();
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -95,18 +98,18 @@ function ShareButton({ record }) {
 
   /** Copies the link, or shows it when copying is not allowed. */
   const handleClick = async () => {
-    const link = shareLink(record);
+    const link = shareLink(record, language);
     try {
       await navigator.clipboard.writeText(link);
       setCopied(true);
     } catch {
-      window.prompt('Copy this link to the record:', link);
+      window.prompt(t('record.copyLinkPrompt'), link);
     }
   };
 
   return (
     <Button variant="outline-secondary" size="sm" className="me-2" onClick={handleClick} aria-live="polite">
-      {copied ? '✓ Link copied' : 'Share'}
+      {copied ? `✓ ${t('record.linkCopied')}` : t('record.share')}
     </Button>
   );
 }
@@ -141,18 +144,20 @@ function RecordPane({
   onChangesUpdate = null,
   saveActionRef = null,
 }) {
+  const { t } = useTranslation();
   // The photo open in the lightbox, as an index into lightboxPhotos, or null when it is shut.
   const [lightboxIndex, setLightboxIndex] = useState(null);
 
-  const names = personNames(record);
-  const location = describeLocation(record);
-  const years = describeYears(record);
-  const birthDate = formatPersonDate(record, 'birth');
-  const deathDate = formatPersonDate(record, 'death');
-  const birthNote = isDerivedDate(record, 'birth') ? DERIVED_NOTES.birth : null;
-  const deathNote = isDerivedDate(record, 'death') ? DERIVED_NOTES.death : null;
+  const names = personNames(record, t);
+  const location = describeLocation(record, t);
+  const years = describeYears(record, t);
+  const birthDate = formatPersonDate(record, 'birth', t);
+  const deathDate = formatPersonDate(record, 'death', t);
+  // The note under a derived date, saying where it comes from.
+  const birthNote = isDerivedDate(record, 'birth') ? t('record.derivedBirth') : null;
+  const deathNote = isDerivedDate(record, 'death') ? t('record.derivedDeath') : null;
   const hebrewDeathDate = formatHebrewDate(
-    record.death_day_he, record.death_month_he, record.death_year_he,
+    record.death_day_he, record.death_month_he, record.death_year_he, t,
   );
 
   // A photo whose public ID names it a portrait (photo names describe the
@@ -173,11 +178,11 @@ function RecordPane({
       <div className="record-sticky-head">
         <div className="d-flex justify-content-between align-items-center mb-2">
           <Button variant="link" className="p-0 text-decoration-none text-secondary fw-semibold" onClick={onClose}>
-            ← Results
+            ← {t('record.backToResults')}
           </Button>
           <div>
             <ShareButton record={record} />
-            <Button variant="light" size="sm" onClick={onClose} aria-label="Close">
+            <Button variant="light" size="sm" onClick={onClose} aria-label={t('common.close')}>
               ×
             </Button>
           </div>
@@ -203,7 +208,7 @@ function RecordPane({
             type="button"
             className="record-portrait p-0 border rounded flex-shrink-0"
             onClick={() => setLightboxIndex(0)}
-            aria-label="Open the portrait"
+            aria-label={t('record.openPortrait')}
           >
             <img src={thumbnailUrl(portraitPhoto.cloudinary_public_id, 80)} alt="" />
           </button>
@@ -237,7 +242,7 @@ function RecordPane({
                 key={photo.cloudinary_public_id}
                 className="record-photo-tile p-0 border rounded flex-shrink-0"
                 onClick={() => setLightboxIndex(lightboxPosition)}
-                aria-label={`Open photograph ${lightboxPosition + 1} of ${lightboxPhotos.length}`}
+                aria-label={t('record.openPhoto', { number: lightboxPosition + 1, total: lightboxPhotos.length })}
               >
                 <img src={thumbnailUrl(photo.cloudinary_public_id, 120)} alt="" loading="lazy" />
               </button>
@@ -246,9 +251,7 @@ function RecordPane({
         </div>
       ) : (
         <p className="record-photos-note small text-muted mb-4">
-          {portraitPhoto
-            ? 'This stone has no photographs besides the portrait.'
-            : 'Photographs of this stone will appear here soon.'}
+          {portraitPhoto ? t('record.onlyPortrait') : t('record.photosSoon')}
         </p>
       )}
 
@@ -273,7 +276,7 @@ function RecordPane({
       ) : (
         <div className="mt-auto">
           <div className="d-flex justify-content-between align-items-center mb-3">
-            <h4 className="h6 fw-semibold mb-0">Additional details</h4>
+            <h4 className="h6 fw-semibold mb-0">{t('record.additionalDetails')}</h4>
             <Button
               variant="link"
               size="sm"
@@ -282,7 +285,7 @@ function RecordPane({
               aria-controls="additional-details-collapse"
               aria-expanded={detailsOpen}
             >
-              {detailsOpen ? 'Show less' : 'Show more'} <span aria-hidden="true">{detailsOpen ? '▴' : '▾'}</span>
+              {detailsOpen ? t('record.showLess') : t('record.showMore')} <span aria-hidden="true">{detailsOpen ? '▴' : '▾'}</span>
             </Button>
           </div>
 
@@ -290,23 +293,23 @@ function RecordPane({
             <div id="additional-details-collapse" className="pt-3 border-top">
               {/* Dates and place, then relatives (Latin beside Hebrew), then the epitaph */}
               <div className="detail-grid mb-3">
-                <DetailField label="Birth date" value={birthDate} note={birthNote} />
-                <DetailField label="Date of death" value={deathDate} note={deathNote} />
-                <DetailField label="Hebrew date of death" value={hebrewDeathDate} />
-                <DetailField label="Age at death" value={record.age_of_death} />
-                <DetailField label="Location" value={location} wide />
+                <DetailField label={t('record.fields.birthDate')} value={birthDate} note={birthNote} />
+                <DetailField label={t('record.fields.deathDate')} value={deathDate} note={deathNote} />
+                <DetailField label={t('record.fields.hebrewDeathDate')} value={hebrewDeathDate} />
+                <DetailField label={t('record.fields.ageAtDeath')} value={record.age_of_death} />
+                <DetailField label={t('record.fields.location')} value={location} wide />
               </div>
 
               <div className="detail-grid detail-grid-pairs mb-3">
-                <DetailField label="Father's name" value={displayLatinName(record.father_name_es)} />
-                <DetailField label="Father's name (Hebrew)" value={record.father_name_he} isHebrew={true} />
-                <DetailField label="Husband's name" value={displayLatinName(record.husband_name_es)} />
-                <DetailField label="Husband's name (Hebrew)" value={record.husband_name_he} isHebrew={true} />
-                <DetailField label="Maiden name" value={displayLatinName(record.maiden_name_es)} />
-                <DetailField label="Maiden name (Hebrew)" value={record.maiden_name_he} isHebrew={true} />
+                <DetailField label={t('record.fields.fatherName')} value={displayLatinName(record.father_name_es)} />
+                <DetailField label={t('record.fields.fatherNameHebrew')} value={record.father_name_he} isHebrew={true} />
+                <DetailField label={t('record.fields.husbandName')} value={displayLatinName(record.husband_name_es)} />
+                <DetailField label={t('record.fields.husbandNameHebrew')} value={record.husband_name_he} isHebrew={true} />
+                <DetailField label={t('record.fields.maidenName')} value={displayLatinName(record.maiden_name_es)} />
+                <DetailField label={t('record.fields.maidenNameHebrew')} value={record.maiden_name_he} isHebrew={true} />
               </div>
 
-              <DetailField label="Epitaph (as on the stone, Spanish and Hebrew)" value={record.epitaph} />
+              <DetailField label={t('record.fields.epitaph')} value={record.epitaph} />
             </div>
           </Collapse>
         </div>

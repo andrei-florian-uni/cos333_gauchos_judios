@@ -2,10 +2,12 @@
  * Sets up i18next, which supplies every piece of interface text in the
  * visitor's language (Project Design › Application Architecture: react-i18next).
  *
- * The text lives in locales/en.json and locales/es.json: `common` for text
- * shared between pages, `nav` for the navigation bar, and `landing` and
- * `privacy` for the two pages translated so far. The other pages will add
- * their own objects.
+ * The text lives in locales/en.json and locales/es.json, which hold the same
+ * keys: `common` for text shared between pages, `nav` for the navigation bar,
+ * one object per page or feature (`landing`, `privacy`, `explore`, `filters`,
+ * `map`, `record`, `photos`, `remember`, `pebbleDialog`, `reminderDialog`,
+ * `unsubscribe`, `signIn`, `logout`, `admin`), `dates` for the words of dates
+ * and `errors` for the failures the API and the site report as codes.
  * Components read it with react-i18next's `useTranslation` hook, e.g.
  * t('landing.hero.learnMore'). Both files are bundled with the app, so a
  * change of language needs no request.

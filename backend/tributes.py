@@ -32,6 +32,10 @@ the links in emails and would otherwise unsubscribe people.
 
 While the tables are missing (`python backend/tributes_db.py` creates them)
 every route answers 503, and while sign-in is off the writes do.
+
+Every error answer carries a `code` beside its English `error` (e.g.
+"pebble_limit", "message_refused"), which the site translates
+(frontend/src/locales, `errors.<code>`).
 """
 import functools
 import logging
@@ -99,7 +103,8 @@ def sign_in_required(view):
     def wrapper(*args, **kwargs):
         """Refuse the request while sign-in is off; otherwise check the token and answer."""
         if not current_app.config["SIGN_IN"]:
-            return jsonify({"error": "Sign-in is not available."}), 503
+            return jsonify({"error": "Sign-in is not available.",
+                            "code": "sign_in_unavailable"}), 503
         return protected(*args, **kwargs)
     return wrapper
 
@@ -122,13 +127,16 @@ def iso(moment) -> str | None:
 
 
 def not_found(what: str = "person"):
-    """Answer 404 for a person or pebble that does not exist (or is not the user's)."""
-    return jsonify({"error": f"No such {what}."}), 404
+    """Answer 404 for a person, pebble or reminder that does not exist (or is not the user's).
+
+    The code is "person_not_found", "pebble_not_found" or "reminder_not_found".
+    """
+    return jsonify({"error": f"No such {what}.", "code": f"{what}_not_found"}), 404
 
 
 def account_gone():
     """Answer 401 for a token whose user no longer exists."""
-    return jsonify({"error": "This account no longer exists."}), 401
+    return jsonify({"error": "This account no longer exists.", "code": "account_gone"}), 401
 
 
 def read_pebble() -> tributes_db.PebbleText:
@@ -242,26 +250,28 @@ def viewer_summary(conn: psycopg.Connection, viewer: str, person_id: UUID) -> di
 def require_tables():
     """Answer 503 to every route here while the tables are missing."""
     if not current_app.config["TRIBUTES"]:
-        return jsonify({"error": "Pebbles, candles and reminders are not available."}), 503
+        return jsonify({"error": "Pebbles, candles and reminders are not available.",
+                        "code": "tributes_unavailable"}), 503
     return None
 
 
 @blueprint.errorhandler(InvalidTribute)
 def bad_tribute(error: InvalidTribute):
     """Answer an InvalidTribute with status 400 and its message as JSON."""
-    return jsonify({"error": str(error)}), 400
+    return jsonify({"error": str(error), "code": "invalid_pebble"}), 400
 
 
 @blueprint.errorhandler(MessagesBlocked)
 def messages_blocked(error: MessagesBlocked):
     """Answer a blocked user with status 429 and when the block ends."""
-    return jsonify({"error": MESSAGES_BLOCKED, "blocked_until": iso(error.until)}), 429
+    return jsonify({"error": MESSAGES_BLOCKED, "code": "messages_blocked",
+                    "blocked_until": iso(error.until)}), 429
 
 
 @blueprint.errorhandler(CheckerUnavailable)
 def message_unchecked(_error: CheckerUnavailable):
     """Answer a message Claude gave no verdict on with status 503; nothing was saved."""
-    return jsonify({"error": MESSAGE_UNCHECKED}), 503
+    return jsonify({"error": MESSAGE_UNCHECKED, "code": "message_unchecked"}), 503
 
 
 @blueprint.get("/api/persons/<uuid:person_id>/tributes")
@@ -328,10 +338,11 @@ def place_pebble(person_id: UUID):
         last = tributes_db.last_counted_pebble(conn, user["id"], person_id)
         if last is not None:
             return jsonify({"error": "You placed a pebble here in the last 30 days.",
+                            "code": "pebble_limit",
                             "next_pebble_at": iso(last + tributes_db.PEBBLE_INTERVAL)}), 409
         if not passes:
             tributes_db.add_pebble(conn, person_id, user["id"], text, status="rejected")
-            return jsonify({"error": MESSAGE_REFUSED}), 422
+            return jsonify({"error": MESSAGE_REFUSED, "code": "message_refused"}), 422
         pebble = tributes_db.add_pebble(conn, person_id, user["id"], text)
     return jsonify(pebble_json(pebble, user["display_name"], True)), 201
 
@@ -358,7 +369,7 @@ def change_pebble(pebble_id: UUID):
         if text.message is not None:
             refuse_if_blocked(conn, user_id)
     if not message_verdict(text):
-        return jsonify({"error": MESSAGE_REFUSED}), 422
+        return jsonify({"error": MESSAGE_REFUSED, "code": "message_refused"}), 422
     with db.connect() as conn:
         # Checked again: the pebble may have been deleted or removed meanwhile.
         if not tributes_db.own_pebble_exists(conn, pebble_id, user_id):
@@ -396,6 +407,7 @@ def light_candle(person_id: UUID):
         lit_at = tributes_db.own_burning_candle(conn, user["id"], person_id)
         if lit_at is not None:
             return jsonify({"error": "Your candle here is still burning.",
+                            "code": "candle_burning",
                             "burns_until": iso(lit_at + tributes_db.CANDLE_LIFETIME)}), 409
         candle = tributes_db.add_candle(conn, person_id, user["id"])
     return jsonify({"burns_until": iso(candle["created_at"] + tributes_db.CANDLE_LIFETIME)}), 201
@@ -420,7 +432,8 @@ def start_reminders(person_id: UUID):
         if tributes_db.get_person(conn, person_id) is None:
             return not_found()
         if tributes_db.next_yahrzeit(conn, person_id, yahrzeit.argentina_today()) is None:
-            return jsonify({"error": "No yahrzeit date is known for this person."}), 409
+            return jsonify({"error": "No yahrzeit date is known for this person.",
+                            "code": "no_yahrzeit"}), 409
         tributes_db.subscribe(conn, user["id"], person_id, secrets.token_urlsafe(32))
     return jsonify({"subscribed": True, "email": masked_email(user["email"])})
 

@@ -21,23 +21,24 @@ import { sectionName } from './labels.js';
 // drawn over their state's style. The fills are see-through, so the stones on
 // the aerial show inside their outlines. A match and the selected grave also
 // get thicker borders, so they stand out for visitors who cannot tell the
-// colours apart.
+// colours apart. The legend names each one by its key (map.states.<key> in
+// the locale files).
 export const STATE_STYLES = {
   missing: {
-    key: 'missing', label: 'No record yet', color: '#8f8a80', fillColor: '#dcd7cc', fillOpacity: 0.25, weight: 1.5, dashArray: '3 3',
+    key: 'missing', color: '#8f8a80', fillColor: '#dcd7cc', fillOpacity: 0.25, weight: 1.5, dashArray: '3 3',
   },
   incomplete: {
-    key: 'incomplete', label: 'Photos only', color: '#a8853a', fillColor: '#ead39b', fillOpacity: 0.4, weight: 1.5,
+    key: 'incomplete', color: '#a8853a', fillColor: '#ead39b', fillOpacity: 0.4, weight: 1.5,
   },
   documented: {
-    key: 'documented', label: 'Documented', color: '#2f4a3e', fillColor: '#93b4a2', fillOpacity: 0.35, weight: 1.5,
+    key: 'documented', color: '#2f4a3e', fillColor: '#93b4a2', fillOpacity: 0.35, weight: 1.5,
   },
 };
 export const MATCH_STYLE = {
-  key: 'match', label: 'In your search', color: '#1d4f91', fillColor: '#4c8ad6', fillOpacity: 0.6, weight: 2.5,
+  key: 'match', color: '#1d4f91', fillColor: '#4c8ad6', fillOpacity: 0.6, weight: 2.5,
 };
 export const SELECTED_STYLE = {
-  key: 'selected', label: 'Selected', color: '#7a1611', fillColor: '#e2493f', fillOpacity: 0.7, weight: 4,
+  key: 'selected', color: '#7a1611', fillColor: '#e2493f', fillOpacity: 0.7, weight: 4,
 };
 
 // A shape that several graves share (an area for graves whose exact place is
@@ -388,10 +389,11 @@ const ROW_LABEL_GAP = 18;       // pixels past the end of a row
  *
  * @param {Array<object>} graves The placed graves (section, row and outline).
  * @param {?object} image The aerial's width and height, or null.
+ * @param {function} t i18next's translation function, for the labels' words.
  * @returns {{sections: Array<object>, rows: Array<object>, areas: Array<object>}}
  *   Labels, each `{key, text, point}` with `point` as [x, y].
  */
-export function mapLabels(graves, image) {
+export function mapLabels(graves, image, t) {
   // A grave on a shared area (one outline for several graves not yet located)
   // is not where its row is, so it must not stretch a section or a row either.
   const outlineUses = new Map();
@@ -421,7 +423,7 @@ export function mapLabels(graves, image) {
     const b = box(members);
     return {
       key: section,
-      text: sectionName(section),
+      text: sectionName(section, t),
       point: [(b.minX + b.maxX) / 2, b.minY - SECTION_LABEL_GAP],
     };
   });
@@ -432,7 +434,7 @@ export function mapLabels(graves, image) {
   const areas = image?.width && image?.height
     ? [{
       key: 'undocumented',
-      text: 'Not yet documented',
+      text: t('map.notYetDocumented'),
       point: [image.width * UNDOCUMENTED_AREA.x, image.height * UNDOCUMENTED_AREA.y],
     }]
     : [];

@@ -220,7 +220,7 @@ def grave_route(ref):
     with db.connect() as conn:
         record = db.fetch_grave_record(conn, ref)
     if not record:
-        return jsonify({"error": "Grave not found"}), 404
+        return jsonify({"error": "Grave not found", "code": "grave_not_found"}), 404
     return jsonify(record)
 
 
@@ -237,12 +237,13 @@ def health_route():
 
 def bad_request(error: InvalidParameter):
     """Answer an InvalidParameter with status 400 and its message as JSON."""
-    return jsonify({"error": str(error)}), 400
+    return jsonify({"error": str(error), "code": "bad_parameter"}), 400
 
 
 def server_error(_error: Exception):
     """Answer an unexpected failure with a JSON 500; the server log keeps the details."""
-    return jsonify({"error": "The server could not complete the request."}), 500
+    return jsonify({"error": "The server could not complete the request.",
+                    "code": "server_error"}), 500
 
 
 def create_app(search_index: SearchIndex | None = None,
