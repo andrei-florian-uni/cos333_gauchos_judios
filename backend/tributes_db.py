@@ -58,10 +58,12 @@ PEBBLES_SQL = """
 # Every pebble counts towards the limit except a rejected one; a removed one
 # counts, so that a moderator's removal is no way round the rule.
 LAST_PEBBLE_SQL = """
-    SELECT max(created_at) AS created_at
+    SELECT created_at, status
       FROM tribute
      WHERE user_id = %s AND person_id = %s AND kind = 'pebble' AND status <> 'rejected'
        AND created_at > now() - %s
+     ORDER BY created_at DESC
+     LIMIT 1
 """
 # A user's refused messages recent enough to block their messages now: a
 # block lasts MESSAGE_BLOCK from a refusal that ends a run of
@@ -181,11 +183,15 @@ def approved_pebbles(conn: psycopg.Connection, person_id: UUID) -> list[dict]:
 
 
 def last_counted_pebble(conn: psycopg.Connection, user_id: str | UUID,
-                        person_id: UUID) -> object | None:
-    """Return when the user last placed a pebble for the person that still counts
-    towards the limit (within PEBBLE_INTERVAL, not rejected), or None."""
-    row = conn.execute(LAST_PEBBLE_SQL, (user_id, person_id, PEBBLE_INTERVAL)).fetchone()
-    return row["created_at"]
+                        person_id: UUID) -> dict | None:
+    """Return the user's last pebble for the person that still counts towards
+    the limit (within PEBBLE_INTERVAL, not rejected), or None.
+
+    Returns:
+        {"created_at": when it was placed, "status": "approved", or "removed"
+        when a moderator took it off the record}, or None when there is none.
+    """
+    return conn.execute(LAST_PEBBLE_SQL, (user_id, person_id, PEBBLE_INTERVAL)).fetchone()
 
 
 def block_end(refusals: list[datetime], now: datetime) -> datetime | None:

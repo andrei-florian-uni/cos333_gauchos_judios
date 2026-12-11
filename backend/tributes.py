@@ -235,7 +235,8 @@ def viewer_summary(conn: psycopg.Connection, viewer: str, person_id: UUID) -> di
     Returns:
         The user's first name and masked email; when their candle there goes
         out (None when none burns); when they can next place a pebble there
-        (None when they can now); and whether they get the yahrzeit reminders.
+        (None when they can now); whether a moderator removed the pebble that
+        stops them; and whether they get the yahrzeit reminders.
     """
     user = auth_db.get_user(conn, viewer)
     if user is None:
@@ -244,7 +245,10 @@ def viewer_summary(conn: psycopg.Connection, viewer: str, person_id: UUID) -> di
     pebble = tributes_db.last_counted_pebble(conn, viewer, person_id)
     return {"name": user["display_name"], "email": masked_email(user["email"]),
             "candle_burns_until": iso(candle + tributes_db.CANDLE_LIFETIME) if candle else None,
-            "next_pebble_at": iso(pebble + tributes_db.PEBBLE_INTERVAL) if pebble else None,
+            "next_pebble_at": (iso(pebble["created_at"] + tributes_db.PEBBLE_INTERVAL)
+                               if pebble else None),
+            # A moderator removed it: it still counts, so the record says why.
+            "pebble_removed": pebble is not None and pebble["status"] == "removed",
             "subscribed": tributes_db.is_subscribed(conn, viewer, person_id)}
 
 
@@ -345,7 +349,8 @@ def place_pebble(person_id: UUID):
         if last is not None:
             return jsonify({"error": "You placed a pebble here in the last 30 days.",
                             "code": "pebble_limit",
-                            "next_pebble_at": iso(last + tributes_db.PEBBLE_INTERVAL)}), 409
+                            "next_pebble_at": iso(last["created_at"]
+                                                  + tributes_db.PEBBLE_INTERVAL)}), 409
         if not passes:
             tributes_db.add_pebble(conn, person_id, user["id"], text, status="rejected")
             return jsonify({"error": MESSAGE_REFUSED, "code": "message_refused"}), 422
