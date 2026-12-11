@@ -219,6 +219,21 @@ function RememberBlock({ personId, names, adminMode = false }) {
 
   const reload = () => setReloads((count) => count + 1);
 
+  // Ask again whenever the visitor comes back to the tab, so a change made
+  // elsewhere meanwhile (a moderator removing their pebble, a candle lit in
+  // another tab) shows without reloading the page.
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === 'visible') setReloads((count) => count + 1);
+    };
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('focus', refresh);
+    return () => {
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('focus', refresh);
+    };
+  }, []);
+
   if (!current) {
     return <section className="remember-block remember-loading" aria-label={t('remember.label')} aria-busy="true" />;
   }
