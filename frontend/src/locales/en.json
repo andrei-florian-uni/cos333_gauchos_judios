@@ -532,6 +532,8 @@
     "burning_other": "{{count}} burning",
     "lightCandle": "Light a candle",
     "nextPebble": "You can place another pebble here on {{date}}.",
+    "pebbleRemoved": "Pebble removed",
+    "pebbleRemovedNote": "A moderator removed your pebble. You can place another pebble here on {{date}}.",
     "candleUntil": "Your candle burns until {{date}}.",
     "signInNote": "To place a pebble, light a candle, or set a yahrzeit reminder, <link>sign in / sign up</link>",
     "signInTitle": "Sign in with Google",

@@ -532,6 +532,8 @@
     "burning_other": "{{count}} encendidas",
     "lightCandle": "Encender una vela",
     "nextPebble": "Podés dejar otra piedrita aquí el {{date}}.",
+    "pebbleRemoved": "Piedrita quitada",
+    "pebbleRemovedNote": "Un moderador quitó tu piedrita. Podés dejar otra piedrita aquí el {{date}}.",
     "candleUntil": "Tu vela permanece encendida hasta el {{date}}.",
     "signInNote": "Para dejar una piedrita, encender una vela o activar un recordatorio de yahrzeit, <link>iniciá sesión o registrate</link>",
     "signInTitle": "Iniciar sesión con Google",
