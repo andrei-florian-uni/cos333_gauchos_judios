@@ -11,7 +11,9 @@
  * - "+ Pebble" opens PebbleDialog. After placing one it reads "✓ Pebble
  *   placed" and stays disabled for 30 days, saying when another can be
  *   placed. The visitor's own pebbles say "You" and can be edited or deleted;
- *   a deleted one can be placed again at once.
+ *   a deleted one can be placed again at once. One a moderator removed still
+ *   counts towards the 30 days, so the button then reads "Pebble removed" and
+ *   the note says a moderator removed it.
  * - "Light a candle" lights one with a click. While it burns (30 days) the
  *   button reads "Your candle is lit" and says until when; it cannot be put
  *   out early.
@@ -152,6 +154,20 @@ function PebbleItem({ pebble, onEdit, onDelete, onRemove }) {
 }
 
 /**
+ * Writes the pebble button's label.
+ *
+ * @param {boolean} limited Whether the 30-day limit stops a new pebble.
+ * @param {boolean} removed Whether a moderator removed the pebble that stops it.
+ * @param {Function} t i18next's translate function.
+ * @returns {string} "+ Pebble", "✓ Pebble placed" or "Pebble removed".
+ */
+function pebbleButtonLabel(limited, removed, t) {
+  if (!limited) return `+ ${t('remember.pebble')}`;
+  if (removed) return t('remember.pebbleRemoved');
+  return `✓ ${t('remember.pebblePlaced')}`;
+}
+
+/**
  * Renders the block for one person.
  *
  * @param {object} props
@@ -203,6 +219,21 @@ function RememberBlock({ personId, names, adminMode = false }) {
 
   const reload = () => setReloads((count) => count + 1);
 
+  // Ask again whenever the visitor comes back to the tab, so a change made
+  // elsewhere meanwhile (a moderator removing their pebble, a candle lit in
+  // another tab) shows without reloading the page.
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === 'visible') setReloads((count) => count + 1);
+    };
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('focus', refresh);
+    return () => {
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('focus', refresh);
+    };
+  }, []);
+
   if (!current) {
     return <section className="remember-block remember-loading" aria-label={t('remember.label')} aria-busy="true" />;
   }
@@ -224,6 +255,7 @@ function RememberBlock({ personId, names, adminMode = false }) {
   const candleLit = Boolean(me?.candle_burns_until);
   const lighters = describeLighters(data.candles.names, candleCount, candleLit, t);
   const pebbleLimited = Boolean(me?.next_pebble_at);
+  const pebbleRemoved = pebbleLimited && Boolean(me?.pebble_removed);
   const pebbles = showAll ? data.pebbles : data.pebbles.slice(0, FEED_SIZE);
   const yahrzeit = data.yahrzeit ? describeYahrzeit(data.yahrzeit, t, language) : null;
 
@@ -299,7 +331,7 @@ function RememberBlock({ personId, names, adminMode = false }) {
               disabled={pebbleLimited}
               onClick={() => setPebbleDialog({ pebble: null, opened: Date.now() })}
             >
-              <PebbleIcon /> {pebbleLimited ? `✓ ${t('remember.pebblePlaced')}` : `+ ${t('remember.pebble')}`}
+              <PebbleIcon /> {pebbleButtonLabel(pebbleLimited, pebbleRemoved, t)}
             </Button>
             {candleLit ? (
               <span className="remember-candle is-lit" role="status">
@@ -315,7 +347,8 @@ function RememberBlock({ personId, names, adminMode = false }) {
           </div>
           {(pebbleLimited || candleLit) && (
             <p className="remember-note">
-              {pebbleLimited && `${t('remember.nextPebble', { date: formatDay(new Date(me.next_pebble_at), language) })} `}
+              {pebbleLimited && `${t(pebbleRemoved ? 'remember.pebbleRemovedNote' : 'remember.nextPebble',
+                { date: formatDay(new Date(me.next_pebble_at), language) })} `}
               {candleLit && t('remember.candleUntil', { date: formatDay(new Date(me.candle_burns_until), language) })}
             </p>
           )}
