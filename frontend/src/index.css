@@ -1128,6 +1128,60 @@ html, body {
   line-height: 1;
 }
 
+/* ── Phones: tap targets of at least 44 × 44 pixels ──────────────────────────
+   Apple and Google advise 44 to 48 pixels for anything tapped. A small
+   control marked .tap-target gets an invisible hit area of that size centred
+   on it, so its look, its type and the layout around it stay as they are.
+   The section choices in Filters get the room through their labels' padding;
+   the language toggle, which clips anything outside it, and the zoom buttons
+   are made taller themselves. */
+@media (max-width: 767.98px) {
+  .tap-target {
+    position: relative;
+  }
+
+  .tap-target::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+
+  a.tap-target {
+    display: inline-block;
+  }
+
+  .filters-menu .form-check-inline {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin-right: 0.5rem;
+  }
+
+  .filters-menu .form-check-inline .form-check-input {
+    margin-top: 0;
+  }
+
+  .filters-menu .form-check-inline .form-check-label {
+    padding: 0.7rem 0.25rem 0.7rem 0.4rem;
+  }
+
+  .language-option {
+    min-height: 44px;
+  }
+
+  /* Three classes, to win over leaflet.css's .leaflet-touch .leaflet-bar a,
+     which loads after this file */
+  .cemetery-map .leaflet-control-zoom.leaflet-bar a {
+    width: 44px;
+    height: 44px;
+    line-height: 44px;
+  }
+}
+
 /* ── Map labels ──────────────────────────────────────────────────────────── */
 /* The marker is a zero-size point; its text is centred on it. */
 .map-label > span {

@@ -405,8 +405,8 @@ function LandingPage() {
             
             <div className="d-flex justify-content-between text-muted">
               <div>
-                <a href={`mailto:${CONTACT_EMAIL}`} className="me-3">{t('landing.footer.contact')}</a>
-                <Link to={pageLink('/privacy', language)}>{t('landing.footer.privacy')}</Link>
+                <a href={`mailto:${CONTACT_EMAIL}`} className="tap-target me-3">{t('landing.footer.contact')}</a>
+                <Link to={pageLink('/privacy', language)} className="tap-target">{t('landing.footer.privacy')}</Link>
               </div>
               <div>&copy; 2026 Los Gauchos Judíos</div>
             </div>

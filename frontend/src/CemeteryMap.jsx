@@ -45,8 +45,8 @@ import {
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import {
-  MAX_MAP_ZOOM, MIN_MAP_ZOOM, aerialTiles, boundsOfGraves, legendEntries, mapLabels, panBounds,
-  resolveLayout, shapeStyle,
+  MAX_MAP_ZOOM, MIN_MAP_ZOOM, aerialTiles, boundsOfGraves, distanceToPolygon, legendEntries,
+  mapLabels, panBounds, resolveLayout, shapeStyle,
 } from './mapLayout.js';
 import { personNames } from './labels.js';
 import { errorText } from './api.js';
@@ -61,6 +61,7 @@ const CHOOSER_ROOM = 280;         // pixels the chooser needs beside and below a
 const ROW_LABEL_ZOOM = -1;        // row labels appear from this zoom in; farther out they crowd
 const PAN_MARGIN = 100;           // screen pixels of margin the map may show around the drawing
 const SETTLE_PIXELS = 8;          // a change in the panels' cover smaller than this is ignored
+const NEAR_TAP_PIXELS = 12;       // a tap this close beside a grave opens it
 
 /**
  * Writes a person's name for the map: the Latin name, else the Hebrew one, as
@@ -478,6 +479,44 @@ function ChooserCloser({ onClose }) {
 }
 
 /**
+ * Opens the grave nearest a tap or click on the map between graves, when one
+ * lies within NEAR_TAP_PIXELS of it: in the opening view graves are only a
+ * few pixels wide, too small to hit with a finger. Missing records, which
+ * cannot be opened, are left out. It draws nothing.
+ *
+ * It must come after ChooserCloser, so that a chooser it opens is not closed
+ * by the same click.
+ *
+ * @param {object} props
+ * @param {Array<object>} props.shapes The shapes on the map (groupShapes in mapLayout.js).
+ * @param {function(object, {x: number, y: number}): void} props.onOpenShape
+ *   Called with the shape to open and the point tapped, in pixels from the
+ *   map's top left.
+ * @returns {null} Nothing.
+ */
+function NearTap({ shapes, onOpenShape }) {
+  const map = useMap();
+  useMapEvents({
+    click: (event) => {
+      let nearest = null;
+      let nearestDistance = NEAR_TAP_PIXELS;
+      for (const shape of shapes) {
+        if (shape.entries.length === 0) continue;
+        const corners = shape.positions.map((position) => map.latLngToContainerPoint(position));
+        const distance = distanceToPolygon(event.containerPoint, corners);
+        // Shapes run from the largest to the smallest, so on a tie the smaller wins.
+        if (distance <= nearestDistance) {
+          nearest = shape;
+          nearestDistance = distance;
+        }
+      }
+      if (nearest) onOpenShape(nearest, event.containerPoint);
+    },
+  });
+  return null;
+}
+
+/**
  * Places the chooser at a click, opening towards the inside of the map near an
  * edge, so that it never runs off the map.
  *
@@ -552,7 +591,7 @@ function MapLegend({ shapes }) {
     <div className="map-legend shadow-sm">
       <button
         type="button"
-        className="map-legend-toggle"
+        className="map-legend-toggle tap-target"
         aria-expanded={open}
         aria-controls="map-legend-entries"
         onClick={() => setOpen((isOpen) => !isOpen)}
@@ -626,7 +665,26 @@ function CemeteryMap({ mapData, loadError, matchRefs, selectedRef, onOpenRecord,
   );
 
   /**
-   * Opens the record the clicked shape holds, or asks which one when it holds several.
+   * Opens the record a shape holds, or asks which one when it holds several.
+   *
+   * @param {object} shape The shape to open.
+   * @param {{x: number, y: number}} point Where it was clicked, in pixels
+   *   from the map's top left; the chooser opens there.
+   */
+  const openShape = useCallback((shape, point) => {
+    if (shape.entries.length > 1) {
+      const frame = frameRef.current;
+      const size = { width: frame.clientWidth, height: frame.clientHeight };
+      setChooser({ shape, position: chooserPosition(point, size) });
+      return;
+    }
+    setChooser(null);
+    const [entry] = shape.entries;
+    onOpenRecord(entry.ref, entry.person?.person_id ?? null);
+  }, [onOpenRecord]);
+
+  /**
+   * Opens the shape clicked (see openShape).
    *
    * @param {object} shape The shape clicked.
    * @param {object} event Leaflet's click event.
@@ -634,18 +692,10 @@ function CemeteryMap({ mapData, loadError, matchRefs, selectedRef, onOpenRecord,
   const handleShapeClick = useCallback((shape, event) => {
     // Stop the click reaching the map, which would close the chooser just opened.
     L.DomEvent.stopPropagation(event);
-    if (shape.entries.length > 1) {
-      // The chooser lists the same names, so the hover tooltip would only cover it.
-      event.target.closeTooltip();
-      const frame = frameRef.current;
-      const size = { width: frame.clientWidth, height: frame.clientHeight };
-      setChooser({ shape, position: chooserPosition(event.containerPoint, size) });
-      return;
-    }
-    setChooser(null);
-    const [entry] = shape.entries;
-    onOpenRecord(entry.ref, entry.person?.person_id ?? null);
-  }, [onOpenRecord]);
+    // The chooser lists the same names, so the hover tooltip would only cover it.
+    if (shape.entries.length > 1) event.target.closeTooltip();
+    openShape(shape, event.containerPoint);
+  }, [openShape]);
 
   const closeChooser = useCallback(() => setChooser(null), []);
 
@@ -685,6 +735,7 @@ function CemeteryMap({ mapData, loadError, matchRefs, selectedRef, onOpenRecord,
               limits exist; the limits, worked out for its zoom, then fit it */}
           <MapBounds width={layout.width} height={layout.height} coveredRef={coveredRef} />
           <ChooserCloser onClose={closeChooser} />
+          <NearTap shapes={layout.shapes} onOpenShape={openShape} />
         </MapContainer>
       )}
 

@@ -358,6 +358,49 @@ export function panBounds(width, height, marginPixels, covered, zoom) {
 }
 
 /**
+ * Returns how far a point lies from a segment.
+ *
+ * @param {{x: number, y: number}} point The point.
+ * @param {{x: number, y: number}} start One end of the segment.
+ * @param {{x: number, y: number}} end The other end.
+ * @returns {number} The shortest distance, in the points' units.
+ */
+function distanceToSegment(point, start, end) {
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+  const lengthSquared = dx * dx + dy * dy;
+  // How far along the segment the point's foot lies, from 0 (start) to 1 (end)
+  const along = lengthSquared === 0 ? 0
+    : Math.min(1, Math.max(0, ((point.x - start.x) * dx + (point.y - start.y) * dy) / lengthSquared));
+  return Math.hypot(point.x - (start.x + along * dx), point.y - (start.y + along * dy));
+}
+
+/**
+ * Returns how far a point lies from a polygon: 0 inside it, else the distance
+ * to its nearest edge. The map uses it to open a grave tapped just beside it.
+ *
+ * @param {{x: number, y: number}} point The point, e.g. a tap in screen pixels.
+ * @param {Array<{x: number, y: number}>} corners The polygon's corners, in order.
+ * @returns {number} The distance, in the points' units.
+ */
+export function distanceToPolygon(point, corners) {
+  let inside = false;
+  let nearest = Infinity;
+  for (let i = 0, j = corners.length - 1; i < corners.length; j = i, i += 1) {
+    const a = corners[j];
+    const b = corners[i];
+    // A ray from the point to the right crosses the edge a–b: an odd number
+    // of crossings means the point is inside.
+    if ((b.y > point.y) !== (a.y > point.y)
+      && point.x < ((a.x - b.x) * (point.y - b.y)) / (a.y - b.y) + b.x) {
+      inside = !inside;
+    }
+    nearest = Math.min(nearest, distanceToSegment(point, a, b));
+  }
+  return inside ? 0 : nearest;
+}
+
+/**
  * Returns the area of the smallest box around an outline, to compare sizes.
  *
  * @param {Array<Array<number>>} outline Points as [x, y] in pixels.

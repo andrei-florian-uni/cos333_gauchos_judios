@@ -177,12 +177,12 @@ function RecordPane({
           controls, then the name and the Hebrew name */}
       <div className="record-sticky-head">
         <div className="d-flex justify-content-between align-items-center mb-2">
-          <Button variant="link" className="p-0 text-decoration-none text-secondary fw-semibold" onClick={onClose}>
+          <Button variant="link" className="tap-target p-0 text-decoration-none text-secondary fw-semibold" onClick={onClose}>
             ← {t('record.backToResults')}
           </Button>
           <div>
             <ShareButton record={record} />
-            <Button variant="light" size="sm" onClick={onClose} aria-label={t('common.close')}>
+            <Button variant="light" size="sm" className="tap-target" onClick={onClose} aria-label={t('common.close')}>
               ×
             </Button>
           </div>
@@ -280,7 +280,7 @@ function RecordPane({
             <Button
               variant="link"
               size="sm"
-              className="record-details-toggle p-0 text-decoration-none fw-semibold"
+              className="record-details-toggle tap-target p-0 text-decoration-none fw-semibold"
               onClick={onToggleDetails}
               aria-controls="additional-details-collapse"
               aria-expanded={detailsOpen}

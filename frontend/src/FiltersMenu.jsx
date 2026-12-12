@@ -180,7 +180,7 @@ function FiltersForm({ filters, onApply, onClose }) {
     <Form onSubmit={handleSubmit}>
       <div className="d-flex justify-content-between align-items-center mb-3">
         <h2 className="h5 mb-0">{t('filters.title')}</h2>
-        <CloseButton aria-label={t('filters.close')} onClick={onClose} />
+        <CloseButton className="tap-target" aria-label={t('filters.close')} onClick={onClose} />
       </div>
 
       <YearRangeSlider
@@ -235,7 +235,7 @@ function FiltersForm({ filters, onApply, onClose }) {
           placement="top"
           overlay={<Tooltip id="filters-years-help">{t('filters.sliderHelp')}</Tooltip>}
         >
-          <button type="button" className="filters-help" aria-label={t('filters.sliderHelpLabel')}>
+          <button type="button" className="filters-help tap-target" aria-label={t('filters.sliderHelpLabel')}>
             <span aria-hidden="true">i</span>
           </button>
         </OverlayTrigger>
