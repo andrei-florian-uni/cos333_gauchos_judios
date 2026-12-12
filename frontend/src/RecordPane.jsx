@@ -76,9 +76,11 @@ function DetailField({ label, value, isHebrew = false, note = null, wide = false
 }
 
 /**
- * The Share button (N5): copies a link to the record, and says so for a
- * moment. Where the browser does not allow copying, it shows the link in a
- * prompt to copy by hand.
+ * The Share button (N5). Where the browser has a share sheet, as phones do,
+ * it opens it with the person's name and a link to the record, to send by
+ * message or email in one step. Elsewhere it copies the link and says so for
+ * a moment, or, where copying is not allowed, shows the link in a prompt to
+ * copy by hand.
  *
  * @param {object} props
  * @param {object} props.record The record pane's record (ref, persons, person_id).
@@ -96,9 +98,19 @@ function ShareButton({ record }) {
     return () => window.clearTimeout(timer);
   }, [copied]);
 
-  /** Copies the link, or shows it when copying is not allowed. */
+  /** Shares the link, or copies it, or shows it (see ShareButton). */
   const handleClick = async () => {
     const link = shareLink(record, language);
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: personNames(record, t).primary, url: link });
+        return;
+      } catch (error) {
+        // Closing the share sheet is a change of mind, not a failure.
+        if (error?.name === 'AbortError') return;
+        // Any other refusal falls back to copying the link.
+      }
+    }
     try {
       await navigator.clipboard.writeText(link);
       setCopied(true);
