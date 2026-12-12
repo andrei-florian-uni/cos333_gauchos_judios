@@ -628,6 +628,10 @@
     "stillGoogle": "You are still signed in to your Google account in this browser.",
     "back": "Back to the cemetery explorer"
   },
+  "notFound": {
+    "title": "Page not found",
+    "text": "There is no page at this address. The link may be mistyped, or the page may have moved."
+  },
   "signIn": {
     "adminPill": "ADMIN",
     "viewAsVisitor": "View as a visitor",

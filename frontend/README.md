@@ -11,6 +11,7 @@ and styled with react-bootstrap (Bootstrap 5.3).
 | `/privacy` | What the site collects and why (`src/PrivacyPage.jsx`) |
 | `/unsubscribe/:token` | Stopping yahrzeit reminders, from the link in their email (`src/UnsubscribePage.jsx`) |
 | `/logout` | Where signing out ends (`src/LogoutPage.jsx`) |
+| any other address | A short page saying it was not found, with a link to the archive (`src/NotFoundPage.jsx`) |
 
 The explorer, with Leaflet and the map, is loaded only when it is opened.
 

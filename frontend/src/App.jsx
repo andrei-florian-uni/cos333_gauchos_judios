@@ -3,7 +3,8 @@
  * Connects the public landing page (/), the cemetery explorer (/explore, and
  * /record/:ref for a link to a record, which opens the explorer with that
  * record open; see recordLinks.js), the page of a reminder email's
- * unsubscribe link (/unsubscribe/:token) and the signed-out page (/logout),
+ * unsubscribe link (/unsubscribe/:token), the signed-out page (/logout) and,
+ * for any other address, a page that says it was not found,
  * and keeps the interface language in step with the URL's ?lang= parameter
  * (see language.js) and a signed-in visitor's access token renewed (see auth.js).
  *
@@ -19,6 +20,7 @@ import { useTranslation } from 'react-i18next';
 import LandingPage from './LandingPage.jsx';
 import PrivacyPage from './PrivacyPage.jsx';
 import LogoutPage from './LogoutPage.jsx';
+import NotFoundPage from './NotFoundPage.jsx';
 import UnsubscribePage from './UnsubscribePage.jsx';
 import { refreshAccessToken } from './auth.js';
 import { useLanguage } from './useLanguage.js';
@@ -89,6 +91,7 @@ function App() {
           <Route path="/record/:ref" element={<ExplorePage />} />
           <Route path="/unsubscribe/:token" element={<UnsubscribePage />} />
           <Route path="/logout" element={<LogoutPage />} />
+          <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </Suspense>
     </BrowserRouter>
