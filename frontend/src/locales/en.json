@@ -509,7 +509,6 @@
     "choosePerson": "Choose a person",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
-    "demoLayout": "Demo layout: graves are set out in a grid by section, row and stone, not where they really lie.",
     "nonePlaced": "No graves have been placed on the map yet.",
     "loading": "Loading the cemetery map…"
   },

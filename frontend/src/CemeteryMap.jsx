@@ -14,8 +14,6 @@
  *
  * The map uses Leaflet's CRS.Simple, in pixels of the drone aerial, which is
  * drawn underneath from its tile pyramid (see aerialTiles in mapLayout.js).
- * Until graves are placed, VITE_MAP_DEMO_LAYOUT=true (set in .env.development)
- * lays them out in a labelled demo grid on a blank canvas instead.
  *
  * The explore page loads the graves (/api/map/graves) once, for its list of
  * people and for the map, and hands them in; the map fetches nothing itself.
@@ -51,7 +49,6 @@ import {
 import { personNames } from './labels.js';
 import { errorText } from './api.js';
 
-const ALLOW_DEMO_LAYOUT = import.meta.env.VITE_MAP_DEMO_LAYOUT === 'true';
 // The aerial's tiles ship with the site (cut by stone_mapping/make_tiles.py into public/tiles).
 const DEFAULT_TILES_PATH = `${import.meta.env.BASE_URL}tiles`;
 const EDGE_PADDING = 40;          // pixels kept free around whatever the map focuses on
@@ -644,19 +641,18 @@ function CemeteryMap({ mapData, loadError, matchRefs, selectedRef, onOpenRecord,
   const frameRef = useRef(null);
 
   const layout = useMemo(
-    () => (mapData ? resolveLayout(mapData, ALLOW_DEMO_LAYOUT) : null),
+    () => (mapData ? resolveLayout(mapData) : null),
     [mapData],
   );
-  // The labels, on the aerial only: the demo grid's rows are not where the real
-  // ones are. `t` changes with the language, which writes them again.
+  // The labels. `t` changes with the language, which writes them again.
   const labels = useMemo(
-    () => (layout && !layout.demo ? mapLabels(layout.graves, mapData.image, t) : null),
+    () => (layout ? mapLabels(layout.graves, mapData.image, t) : null),
     [layout, mapData, t],
   );
   // The whole drawing, as Leaflet bounds; the same array while the layout is.
-  // The aerial's tile layer, or null when there is none to draw (demo grid, no size).
+  // The aerial's tile layer, or null when there is none to draw (no image size).
   const tiles = useMemo(
-    () => (layout ? aerialTiles(mapData.image, layout.demo, DEFAULT_TILES_PATH) : null),
+    () => (layout ? aerialTiles(mapData.image, DEFAULT_TILES_PATH) : null),
     [layout, mapData],
   );
   const fullBounds = useMemo(
@@ -750,10 +746,7 @@ function CemeteryMap({ mapData, loadError, matchRefs, selectedRef, onOpenRecord,
         />
       )}
 
-      {layout?.demo && (
-        <div className="map-notice" role="note">{t('map.demoLayout')}</div>
-      )}
-      {layout && !layout.demo && layout.graves.length === 0 && (
+      {layout && layout.graves.length === 0 && (
         <div className="map-notice" role="note">{t('map.nonePlaced')}</div>
       )}
       {!layout && !loadError && <div className="map-notice" role="status">{t('map.loading')}</div>}
