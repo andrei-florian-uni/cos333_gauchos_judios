@@ -237,39 +237,15 @@ def prepare_person_columns(payload, require_name: bool = False):
     return columns, None
 
 
-def encode_new_spellings(conn: psycopg.Connection, person: dict) -> None:
-    """Encode any new name spellings from `person` with E1 and save them to `name_vectors`."""
-    displays = set()
-    for column in search.NAME_COLUMNS:
-        for word in search.name_words(person.get(column) or ""):
-            displays.add(word["display"])
-    if not displays:
-        return
-
-    existing = {
-        row["spelling"]
-        for row in conn.execute(
-            "SELECT spelling FROM name_vectors WHERE spelling = ANY(%s)",
-            (list(displays),),
-        )
-    }
-    missing = sorted(displays - existing)
-    if not missing:
-        return
-
-    vectors = current_app.config["SEARCH_INDEX"].encoder.encode(missing)
-    for spelling, vector in zip(missing, vectors):
-        literal = "[" + ",".join(f"{float(val):.8f}" for val in vector) + "]"
-        conn.execute(
-            "INSERT INTO name_vectors (spelling, embedding) VALUES (%s, %s::vector) "
-            "ON CONFLICT (spelling) DO NOTHING",
-            (spelling, literal),
-        )
-
-
 def sync_after_person_write(conn: psycopg.Connection, person: dict) -> None:
-    """Update name vectors and yahrzeit dates after inserting or editing a person."""
-    encode_new_spellings(conn, person)
+    """Update name vectors and yahrzeit dates after inserting or editing a person.
+
+    Any new spelling of the person's names is encoded with the worker's E1
+    and stored (db.encode_missing_spellings, shared with the loader).
+    """
+    spellings = {word["display"] for column in search.NAME_COLUMNS
+                 for word in search.name_words(person.get(column) or "")}
+    db.encode_missing_spellings(conn, spellings, current_app.config["SEARCH_INDEX"].encoder)
     if current_app.config.get("TRIBUTES"):  # the yahrzeit table exists (tributes.py)
         yahrzeit.refresh(conn)
 

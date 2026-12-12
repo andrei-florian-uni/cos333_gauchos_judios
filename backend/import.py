@@ -613,29 +613,17 @@ def check_tributes_kept(moved: list[str], deleted: set[uuid.UUID],
                          + ". Nothing was changed.")
 
 
-def vector_literal(vector: Sequence[float]) -> str:
-    """Return an E1 vector in pgvector's text form, "[0.12,-0.5,…]"."""
-    return "[" + ",".join(f"{value:.9g}" for value in vector) + "]"
-
-
 def add_name_vectors(conn: psycopg.Connection, stones: dict[tuple, Stone]) -> int:
     """Encode with E1 every spelling `name_vectors` lacks; return how many were added.
 
     The spellings are those the search index reads: every first name and
     surname in the archive and every spelling in the name dictionary, as
-    `search.collect_names` displays them.
+    `search.collect_names` displays them. db.encode_missing_spellings writes
+    them, as it does for an admin's edit.
     """
     persons = [person for stone in stones.values() for person in stone.persons]
     _, displays, _ = collect_names(persons, read_dictionary())
-    stored = {row["spelling"] for row in conn.execute("SELECT spelling FROM name_vectors")}
-    missing = sorted(set(displays.values()) - stored)
-    if missing:
-        vectors = load_encoder().encode(missing)
-        with conn.cursor() as cursor:
-            cursor.executemany(
-                "INSERT INTO name_vectors (spelling, embedding) VALUES (%s, %s::vector)",
-                [(spelling, vector_literal(vector)) for spelling, vector in zip(missing, vectors)])
-    return len(missing)
+    return db.encode_missing_spellings(conn, displays.values(), load_encoder())
 
 
 # ═════════════════════════════════════════════════════════════════════════════

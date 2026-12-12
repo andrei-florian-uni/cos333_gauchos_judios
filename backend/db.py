@@ -12,9 +12,13 @@ graves and people are listed.
         persons = fetch_search_rows(conn)
         vectors = fetch_name_vectors(conn)
         graves = fetch_map_graves(conn)
+
+It also writes the E1 vectors of new name spellings (`encode_missing_spellings`),
+for the loader and the admin routes alike.
 """
 import os
 import re
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 
 import numpy as np
@@ -282,6 +286,56 @@ def fetch_name_vectors(conn: psycopg.Connection) -> dict[str, np.ndarray]:
     """
     return {row["spelling"]: np.asarray(row["vector"], dtype=np.float32)
             for row in conn.execute(NAME_VECTORS_SQL)}
+
+
+def vector_literal(vector: Sequence[float]) -> str:
+    """Return an E1 vector in pgvector's text form, "[0.12,-0.5,…]".
+
+    Args:
+        vector: the vector's numbers.
+
+    Returns:
+        The text PostgreSQL reads as a `vector`, each number to nine
+        significant digits, enough to keep a 32-bit float exactly.
+    """
+    return "[" + ",".join(f"{float(value):.9g}" for value in vector) + "]"
+
+
+def encode_missing_spellings(conn: psycopg.Connection, spellings: Iterable[str],
+                             encoder) -> int:
+    """Encode with E1 the spellings `name_vectors` lacks, and store them.
+
+    This is the one place where new name spellings are written: the loader
+    (import.py) calls it for the archive and the name dictionary, and an
+    admin's edit (admin.py) for the names of the person saved.
+
+    Args:
+        conn: an open connection from `connect()`; the rows are written in
+            its transaction.
+        spellings: name spellings as the search index displays them
+            (search.display_spelling); repeats are ignored.
+        encoder: E1 (search.E1Encoder), whose encode() turns a list of
+            spellings into one vector each.
+
+    Returns:
+        How many spellings were added.
+    """
+    wanted = sorted(set(spellings))
+    if not wanted:
+        return 0
+    stored = {row["spelling"] for row in conn.execute(
+        "SELECT spelling FROM name_vectors WHERE spelling = ANY(%s)", (wanted,))}
+    missing = [spelling for spelling in wanted if spelling not in stored]
+    if not missing:
+        return 0
+    vectors = encoder.encode(missing)
+    with conn.cursor() as cursor:
+        # Another writer may have added a spelling since the read above.
+        cursor.executemany(
+            "INSERT INTO name_vectors (spelling, embedding) VALUES (%s, %s::vector) "
+            "ON CONFLICT (spelling) DO NOTHING",
+            [(spelling, vector_literal(vector)) for spelling, vector in zip(missing, vectors)])
+    return len(missing)
 
 
 def find_grave(conn: psycopg.Connection, ref: str) -> dict | None:
