@@ -1010,9 +1010,12 @@ html, body {
     align-items: stretch;
   }
 
+  /* min-height: 0 lets a panel shrink to the container's 60%, so that its
+     list scrolls inside it rather than running out of sight below. */
   .explore-panel {
     width: auto;
     min-width: 0;
+    min-height: 0;
   }
 
   .map-legend {
