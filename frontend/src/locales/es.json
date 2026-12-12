@@ -487,7 +487,10 @@
     "invalid_fields": "Hay campos que corregir.",
     "date_out_of_range": "Uno o más valores de fecha están fuera del rango permitido.",
     "bad_parameter": "La solicitud no es válida.",
-    "server_error": "El servidor no pudo completar la solicitud."
+    "server_error": "El servidor no pudo completar la solicitud.",
+    "not_found": "Esta dirección no existe.",
+    "method_not_allowed": "La solicitud no es válida.",
+    "body_too_large": "La solicitud es demasiado grande."
   },
   "map": {
     "legend": "Referencias",

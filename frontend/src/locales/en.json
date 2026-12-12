@@ -487,7 +487,10 @@
     "invalid_fields": "Some fields need fixing.",
     "date_out_of_range": "One or more date values are outside the allowed range.",
     "bad_parameter": "The request was not valid.",
-    "server_error": "The server could not complete the request."
+    "server_error": "The server could not complete the request.",
+    "not_found": "This address does not exist.",
+    "method_not_allowed": "The request was not valid.",
+    "body_too_large": "The request was too large."
   },
   "map": {
     "legend": "Legend",
