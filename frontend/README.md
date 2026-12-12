@@ -6,14 +6,21 @@ and styled with react-bootstrap (Bootstrap 5.3).
 | Route | Page |
 | --- | --- |
 | `/` | Landing page (`src/LandingPage.jsx`) |
-| `/explore?q=…` | Name search and results (`src/ExplorePage.jsx`) |
-| `/record/:ref` | Placeholder for a grave's record, e.g. `/record/W-12-4` |
+| `/explore?q=…` | The cemetery explorer: the aerial map, the name search with its filters, and the results (`src/ExplorePage.jsx`) |
+| `/record/:ref` | The explorer with a grave's record open, e.g. `/record/W-12-4` (`?person=<id>` on a shared stone), the link Share gives |
+| `/privacy` | What the site collects and why (`src/PrivacyPage.jsx`) |
+| `/unsubscribe/:token` | Stopping yahrzeit reminders, from the link in their email (`src/UnsubscribePage.jsx`) |
+| `/logout` | Where signing out ends (`src/LogoutPage.jsx`) |
 
-The landing page is in English or Spanish: `?lang=es` in the URL picks
-Spanish (no `lang` means English), and the toggle in the hero switches it.
-The texts are in `src/locales/en.json` and `src/locales/es.json`, which hold
-the same keys; add any new text to both. The other pages are translated once
-their features are complete.
+The explorer, with Leaflet and the map, is loaded only when it is opened.
+
+Every page is in English and Spanish, and the language toggle (🇦🇷 ES |
+🇺🇸 EN) sits at the right of the navigation bar on every page (in its menu on
+a phone). `?lang=es` in the URL picks Spanish (no `lang` means English), and
+links within the site keep it. Hebrew is not an interface language; Hebrew
+names and dates are part of the archive and show on every page. The texts
+are in `src/locales/en.json` and `src/locales/es.json`, which hold the same
+keys; add any new text to both.
 
 ## Running it
 
