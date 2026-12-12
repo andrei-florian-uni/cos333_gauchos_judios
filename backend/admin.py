@@ -18,6 +18,7 @@ to fix also gives, for each field, its message in `fields` and its problem
 as a code with any bounds in `field_codes`, e.g.
 {"birth_day": {"code": "whole_number", "low": 1, "high": 31}}.
 """
+import logging
 from datetime import date
 from functools import wraps
 from uuid import UUID
@@ -36,6 +37,8 @@ import yahrzeit
 # ═════════════════════════════════════════════════════════════════════════════
 # SETTINGS
 # ═════════════════════════════════════════════════════════════════════════════
+logger = logging.getLogger(__name__)
+
 TEXT_FIELDS = (
     "name_es", "surname_es", "name_he", "surname_he",
     "maiden_name_es", "maiden_name_he",
@@ -250,11 +253,26 @@ def sync_after_person_write(conn: psycopg.Connection, person: dict) -> None:
         yahrzeit.refresh(conn)
 
 
-def refresh_archive_cache() -> None:
-    """Reload the worker's in-memory search index and map cache when configured."""
+def refresh_archive_cache() -> bool:
+    """Reload the worker's in-memory search index and map cache when configured.
+
+    The edit is already saved when this runs, so a failed reload is logged
+    and reported rather than answered as an error: the search and the map
+    then show the edit after the API's next restart.
+
+    Returns:
+        False if the reload failed; True otherwise.
+    """
     reload_archive = current_app.config.get("RELOAD_ARCHIVE")
-    if reload_archive is not None:
+    if reload_archive is None:
+        return True
+    try:
         reload_archive()
+    # Whatever went wrong, the saved edit must not be answered as a failure.
+    except Exception:  # pylint: disable=broad-exception-caught
+        logger.exception("An admin's edit was saved, but the archive could not be reloaded")
+        return False
+    return True
 
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -263,7 +281,13 @@ def refresh_archive_cache() -> None:
 @blueprint.put("/persons/<person_id>")
 @admin_required
 def update_person_route(person_id: str):
-    """PUT /admin/persons/<person_id>: update a person's fields and refresh the cache."""
+    """PUT /admin/persons/<person_id>: update a person's fields and refresh the cache.
+
+    Returns:
+        {"person": the saved row, "refreshed": whether this worker's search
+        and map now show it (see refresh_archive_cache)}; 400 for fields to
+        fix; 404 for an unknown person.
+    """
     try:
         UUID(person_id)
     except ValueError:
@@ -289,14 +313,18 @@ def update_person_route(person_id: str):
         return jsonify({"error": "One or more date values are outside the allowed range.",
                         "code": "date_out_of_range"}), 400
 
-    refresh_archive_cache()
-    return jsonify({"person": dict(updated)})
+    return jsonify({"person": dict(updated), "refreshed": refresh_archive_cache()})
 
 
 @blueprint.post("/graves/<ref>/persons")
 @admin_required
 def create_person_route(ref: str):
-    """POST /admin/graves/<ref>/persons: add a new person to a grave and refresh the cache."""
+    """POST /admin/graves/<ref>/persons: add a new person to a grave and refresh the cache.
+
+    Returns:
+        201 with {"person": the new row, "refreshed": as for an edit}; 400
+        for fields to fix; 404 for an unknown grave.
+    """
     columns, error_response = prepare_person_columns(
         request.get_json(silent=True), require_name=True,
     )
@@ -321,8 +349,7 @@ def create_person_route(ref: str):
         return jsonify({"error": "One or more date values are outside the allowed range.",
                         "code": "date_out_of_range"}), 400
 
-    refresh_archive_cache()
-    return jsonify({"person": dict(created)}), 201
+    return jsonify({"person": dict(created), "refreshed": refresh_archive_cache()}), 201
 
 
 @blueprint.delete("/pebbles/<uuid:pebble_id>")

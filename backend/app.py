@@ -32,6 +32,7 @@ from collections.abc import Callable
 
 from flask import Flask, current_app, jsonify, request
 from flask_cors import CORS
+from werkzeug.exceptions import HTTPException
 
 import db
 from admin import blueprint as admin_blueprint
@@ -50,6 +51,10 @@ MAX_LIMIT        = 1000                         # results a search may ask for: 
 YEAR_FILTERS     = ("birth_from", "birth_to", "death_from", "death_to")
 YEAR             = re.compile(r"[0-9]{1,4}", re.ASCII)
 WHOLE_NUMBER     = re.compile(r"[0-9]{1,6}", re.ASCII)
+MAX_BODY_BYTES   = 64 * 1024                    # largest request body read: a pebble or an
+                                                # admin's edit is a few kilobytes of JSON
+HTTP_ERROR_CODES = {404: "not_found", 405: "method_not_allowed",
+                    413: "body_too_large"}      # Flask's own errors → the site's codes
 
 logger = logging.getLogger(__name__)
 
@@ -245,6 +250,22 @@ def bad_request(error: InvalidParameter):
     return jsonify({"error": str(error), "code": "bad_parameter"}), 400
 
 
+def http_error(error: HTTPException):
+    """Answer an error Flask raises itself in JSON, with a code the site translates.
+
+    These are an unknown address (404), a method the route does not take
+    (405) and a body over MAX_BODY_BYTES (413); any other gets "http_error".
+
+    Returns:
+        {"error": the error's English name, "code": …} with the error's
+        status and headers (a 405 keeps its Allow header).
+    """
+    headers = [(name, value) for name, value in error.get_headers()
+               if name.lower() != "content-type"]
+    return (jsonify({"error": error.name, "code": HTTP_ERROR_CODES.get(error.code, "http_error")}),
+            error.code, headers)
+
+
 def server_error(_error: Exception):
     """Answer an unexpected failure with a JSON 500; the server log keeps the details."""
     return jsonify({"error": "The server could not complete the request.",
@@ -264,10 +285,13 @@ def create_app(search_index: SearchIndex | None = None,
             `/api/map/graves` returns with the graves; None when unknown.
 
     Returns:
-        The application, with CORS open only to the origins in CORS_ORIGINS.
+        The application, with CORS open only to the origins in CORS_ORIGINS,
+        reading request bodies of up to MAX_BODY_BYTES, and answering every
+        error in JSON.
     """
     db.load_environment()
     application = Flask(__name__)
+    application.config["MAX_CONTENT_LENGTH"] = MAX_BODY_BYTES
     origins = [origin.strip() for origin in os.environ.get("CORS_ORIGINS", DEFAULT_ORIGINS)
                .split(",") if origin.strip()]
     CORS(application, origins=origins)
@@ -295,6 +319,7 @@ def create_app(search_index: SearchIndex | None = None,
     init_tributes(application)
     application.register_blueprint(admin_blueprint)
     application.register_error_handler(InvalidParameter, bad_request)
+    application.register_error_handler(HTTPException, http_error)
     application.register_error_handler(500, server_error)
     return application
 

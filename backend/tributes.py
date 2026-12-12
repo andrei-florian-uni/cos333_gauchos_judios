@@ -401,10 +401,10 @@ def change_pebble(pebble_id: UUID):
     if not message_verdict(text):
         return jsonify({"error": MESSAGE_REFUSED, "code": "message_refused"}), 422
     with db.connect() as conn:
-        # Checked again: the pebble may have been deleted or removed meanwhile.
-        if not tributes_db.own_pebble_exists(conn, pebble_id, user_id):
-            return not_found("pebble")
-        pebble = tributes_db.edit_pebble(conn, pebble_id, text)
+        # The edit checks again: the pebble may have been deleted or removed meanwhile.
+        pebble = tributes_db.edit_pebble(conn, pebble_id, user_id, text)
+    if pebble is None:
+        return not_found("pebble")
     return jsonify(pebble_json(pebble, user["display_name"], True))
 
 
@@ -413,9 +413,9 @@ def change_pebble(pebble_id: UUID):
 def remove_pebble(pebble_id: UUID):
     """DELETE /api/pebbles/<id>: delete one's own pebble; 204, or 404 when it is not the user's."""
     with db.connect() as conn:
-        if not tributes_db.own_pebble_exists(conn, pebble_id, get_jwt_identity()):
-            return not_found("pebble")
-        tributes_db.delete_pebble(conn, pebble_id)
+        deleted = tributes_db.delete_pebble(conn, pebble_id, get_jwt_identity())
+    if not deleted:
+        return not_found("pebble")
     return "", 204
 
 

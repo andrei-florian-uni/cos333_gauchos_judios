@@ -91,12 +91,19 @@ OWN_PEBBLE_SQL = """
     SELECT id FROM tribute
      WHERE id = %s AND user_id = %s AND kind = 'pebble' AND status = 'approved'
 """
+# An author edits or deletes a pebble only while it is theirs and shown on its
+# record (approved): the statement itself checks, so a pebble removed by a
+# moderator a moment earlier is never changed.
 EDIT_PEBBLE_SQL = """
     UPDATE tribute SET relation = %s, message = %s, edited_at = now()
-     WHERE id = %s
+     WHERE id = %s AND user_id = %s AND kind = 'pebble' AND status = 'approved'
  RETURNING id, relation, message, created_at, edited_at
 """
-DELETE_PEBBLE_SQL = "DELETE FROM tribute WHERE id = %s"
+DELETE_PEBBLE_SQL = """
+    DELETE FROM tribute
+     WHERE id = %s AND user_id = %s AND kind = 'pebble' AND status = 'approved'
+ RETURNING id
+"""
 # A moderator's removal keeps the row with the status "removed", so the pebble
 # still counts towards its author's 30 days (LAST_PEBBLE_SQL) and the author
 # can no longer edit or delete it (OWN_PEBBLE_SQL).
@@ -255,14 +262,24 @@ def own_pebble_exists(conn: psycopg.Connection, pebble_id: UUID, user_id: str | 
     return conn.execute(OWN_PEBBLE_SQL, (pebble_id, user_id)).fetchone() is not None
 
 
-def edit_pebble(conn: psycopg.Connection, pebble_id: UUID, text: PebbleText) -> dict:
-    """Change a pebble's relation and message, setting edited_at; return the pebble."""
-    return conn.execute(EDIT_PEBBLE_SQL, (text.relation, text.message, pebble_id)).fetchone()
+def edit_pebble(conn: psycopg.Connection, pebble_id: UUID, user_id: str | UUID,
+                text: PebbleText) -> dict | None:
+    """Change the relation and message of a user's own pebble, setting edited_at.
+
+    Returns:
+        The pebble, or None when it is not the user's or no longer shown.
+    """
+    return conn.execute(EDIT_PEBBLE_SQL,
+                        (text.relation, text.message, pebble_id, user_id)).fetchone()
 
 
-def delete_pebble(conn: psycopg.Connection, pebble_id: UUID) -> None:
-    """Delete a pebble. It stops counting towards the limit, so its author can place another."""
-    conn.execute(DELETE_PEBBLE_SQL, (pebble_id,))
+def delete_pebble(conn: psycopg.Connection, pebble_id: UUID, user_id: str | UUID) -> bool:
+    """Delete a user's own pebble, which then stops counting towards the limit.
+
+    Returns:
+        True if it was deleted; False when it is not the user's or no longer shown.
+    """
+    return conn.execute(DELETE_PEBBLE_SQL, (pebble_id, user_id)).fetchone() is not None
 
 
 def remove_pebble(conn: psycopg.Connection, pebble_id: UUID) -> bool:
