@@ -54,9 +54,9 @@ Minor implementation details that don't contradict the design go in Additional C
 
 ## 2. Project Design
 
-<!-- notion: https://app.notion.com/p/3d21903c4ad280eb9cf7ee5c50f0b5ac (Semester Project › right column › "Project Design" callout) | notion-edited: 2026-12-07T03:42:10Z | synced: 2026-12-07T15:43Z -->
+<!-- notion: https://app.notion.com/p/3d21903c4ad280eb9cf7ee5c50f0b5ac (Semester Project › right column › "Project Design" callout) | notion-edited: 2026-12-12T20:40:02Z | synced: 2026-12-12T20:40Z -->
 
-Gauchos Judíos is a public web archive of the Jewish agricultural-colony cemetery in Entre Ríos, Argentina, with complete photographic coverage of its women’s and children’s sections, built from roughly 2,600 field photographs of 788 gravestones taken with the Effron Center and PIIRS. Visitors arrive on a landing page that introduces the community and the fieldwork, then explore the cemetery on an interactive aerial map, finding relatives by name even where Spanish and Hebrew spellings diverge. The MVP is read-only and open to everyone; stretch goals add Google sign-in, virtual pebbles and candles with AI-checked messages, yahrzeit reminders, an admin interface, and a trilingual, mobile-friendly interface. An offline pipeline prepares the data beforehand, transcribing the photographs with Gemini, measuring accuracy on a hand-checked sample and loading the results into PostgreSQL. In the figures below, solid outlines mark MVP elements and dashed ochre outlines mark stretch goals.
+Gauchos Judíos is a public web archive of the Jewish agricultural-colony cemetery in Entre Ríos, Argentina, with complete photographic coverage of its women’s and children’s sections, built from roughly 2,600 field photographs of 788 gravestones taken with the Effron Center and PIIRS. Visitors arrive on a landing page that introduces the community and the fieldwork, then explore the cemetery on an interactive aerial map, finding relatives by name even where Spanish and Hebrew spellings diverge. The MVP is read-only and open to everyone; stretch goals add Google sign-in, virtual pebbles and candles with AI-checked messages, yahrzeit reminders, an admin interface, and a bilingual (English and Spanish), mobile-friendly interface. An offline pipeline prepares the data beforehand, transcribing the photographs with Gemini, measuring accuracy on a hand-checked sample and loading the results into PostgreSQL. In the figures below, solid outlines mark MVP elements and dashed ochre outlines mark stretch goals.
 
 <!-- local-only: reading aid for agents; never write it to Notion. -->
 > The figures are on the Notion page and are not copied here. Items marked `stretch` are stretch goals, and everything else is MVP.
@@ -105,7 +105,7 @@ Gauchos Judíos is a public web archive of the Jewish agricultural-colony cemete
   - `tribute`: pebble or candle, its signed-in author (required), an optional relation and an optional message of up to 500 characters on a pebble, and status (approved, rejected, removed), and when its author last edited it. A moderator removes a tribute by setting its status to removed.
   - `subscription`: a user’s subscription to a person, with an unsubscribe token.
   - `yahrzeit`: each person’s anniversary per Hebrew year, as a Hebrew month and day and its civil date, with the time its reminder was sent.
-- `stretch` Tribute rules, enforced by the API on each post: one pebble per user per person every 30 days, and one burning candle per user per person. A candle burns for 30 days from its creation and cannot be put out early by its author. Both rules derive from `created_at`, and a rejected pebble does not count towards the limit; a removed one does, and a deleted one is gone, so its author can place another at once.
+- `stretch` Tribute rules, enforced by the API on each post: one pebble per user per person every 30 days, and one burning candle per user per person. A candle burns for 30 days from its creation and cannot be put out early by its author. Both rules derive from `created_at`, and a rejected pebble does not count towards the limit; a removed one does, and a deleted one is gone, so its author can place another at once. Five refused messages within 24 hours block that account’s messages for 24 hours.
 - No MVP table references a stretch table, so the interaction layer sits alongside the archive without altering it.
 
 ### Application Architecture
@@ -114,7 +114,7 @@ Gauchos Judíos is a public web archive of the Jewish agricultural-colony cemete
 
 - React 19 single-page app built with Vite and styled with react-bootstrap (Bootstrap 5.3), running in the visitor’s browser.
 - react-leaflet 5 and Leaflet 1.9.4 (CRS.Simple) draw the aerial map with grave outlines.
-- `stretch` react-i18next for English (default), Spanish and Hebrew, with Bootstrap’s RTL build for Hebrew.
+- `stretch` react-i18next for English (default) and Spanish.
 - `stretch` Interface for sign-in, pebbles and candles, subscriptions and admin mode.
 - Render Static Site (flow 1) serves the app bundle, the hero video and the aerial tiles through a CDN and rewrites every path to `index.html`.
 - Cloudinary (flow 2) serves gravestone photos, with thumbnails and full views generated on request.
@@ -126,8 +126,8 @@ Gauchos Judíos is a public web archive of the Jewish agricultural-colony cemete
   - `/api/search` matches names in Python, never in SQL. At start-up each gunicorn worker builds an index in memory from the four name columns of `person`, the `name_vectors` rows and two files that ship with the service: the name dictionary and the weights of E1, the byte-level name encoder selected by the name-search experiments. A search encodes only the query’s words with E1 and scores each person on the full name, adding the best match of one query word to a first name and of another to a surname, in about 30 ms.
   - `/api/map/graves` returns, for every grave in cemetery order (section, then row, then stone), its outline, derived state, section, row label, stone number, main photo and the names and years of birth and death of its people, which serves the hover tooltips, the shared-stone chooser and the explorer’s full results list in one request.
   - `/api/graves/:ref` takes a section, row and stone reference such as `W-12-4` and returns that grave with its people and photos. The one endpoint serves photo-only records and each person on a shared stone, picked out by id, and resolves shared links of the form `/record/W-12-4`.
-- `stretch` Routes: `/login` and `/login/callback` (Google sign-in, returning the visitor to the page they started from), `/api/gettokens` and `/api/refreshaccesstoken` (JWT access and refresh tokens, kept in the tab’s session storage), `/logoutapp`, `/api/getuserinfo` (first name, masked email and admin flag of the signed-in user), the tributes and subscriptions APIs, `/api/unsubscribe/:token` (public, for the link in reminder emails), and `/admin/*` for editing records and removing tributes. Every write carries the signed-in user’s access token in a header, which a cross-site request cannot forge. Every tribute and subscription write requires a valid access token and is refused without one. Users can edit and delete their own pebbles.
-- `stretch` External services: Google OAuth for sign-in, first name and verified email; the Anthropic API for Claude Haiku’s pass-or-fail verdict on messages, called inside the request that posts or edits the message, so that a passing message is published at once and a failing one is refused (a call that errors or times out counts as a fail, and the verdict itself is not stored); Cloudflare Turnstile in its invisible mode for bot checks on writes; and Resend for email over HTTPS.
+- `stretch` Routes: `/login` and `/login/callback` (Google sign-in, returning the visitor to the page they started from), `/api/gettokens` and `/api/refreshaccesstoken` (JWT access and refresh tokens, kept in the tab’s session storage), `/logoutapp`, `/api/getuserinfo` (first name, masked email and admin flag of the signed-in user), the tributes and subscriptions APIs, `/api/unsubscribe/:token` (public, for the link in reminder emails), and `/admin/*` for editing records, adding a person to a photo-only grave and removing tributes. Every write carries the signed-in user’s access token in a header, which a cross-site request cannot forge. Every tribute and subscription write requires a valid access token and is refused without one. Users can edit and delete their own pebbles.
+- `stretch` External services: Google OAuth for sign-in, first name and verified email; the Anthropic API for Claude Haiku’s pass-or-fail verdict on messages, called inside the request that posts or edits the message, so that a passing message is published at once and a failing one is refused (a call that errors or times out publishes nothing and asks the writer to try again, and the verdict itself is not stored); Cloudflare Turnstile in its invisible mode for bot checks on writes; and Resend for email over HTTPS.
 - `stretch` Render cron job: runs twice a day, at 12:00 and 18:00 UTC (09:00 and 15:00 in Argentina), so that a failed email is retried the same day, finds the next day’s yahrzeits and sends reminders through Resend. Each reminder carries its text in English and Spanish together.
 
 **Data tier**
@@ -137,7 +137,7 @@ Gauchos Judíos is a public web archive of the Jewish agricultural-colony cemete
 
 ### Application Interface
 
-The interface ships in English; Spanish and Hebrew arrive with the `stretch` language toggle.
+The interface ships in English; Spanish arrives with the `stretch` language toggle.
 
 **Navigation bar:** public, on both pages; MVP apart from the language toggle and the phone menu
 
@@ -157,7 +157,7 @@ The interface ships in English; Spanish and Hebrew arrive with the `stretch` lan
 **Cemetery explorer**
 
 - The aerial map fills the page; the search and record panels float over its left two-thirds, and the map stays visible in the right third.
-- The header is the navigation bar, whose language toggle (`stretch`) keeps its choice in the URL (e.g. `?lang=he`) so shared links open in the sender’s language.
+- The header is the navigation bar, whose language toggle (`stretch`) keeps its choice in the URL (e.g. `?lang=es`) so shared links open in the sender’s language.
 - **N2** A name search box that takes first and last names together, in either order and in either script, with a Filters button for birth-year range, death-year range, section and row. Active filters show as removable chips. Until a name is searched or a filter is set, the panel holds only the search box and the Filters button, with a short note under them on how to search: by a relative’s name, or with the filters for year of birth, year of death and location in the cemetery.
 - **N3** Results list showing name, Hebrew name, dates and row, and for a name search how well each matched (Exact, Close or Possible), with the selected result highlighted. It opens once a name is searched or a filter is set; filters alone list everyone who passes, in cemetery order. A list shows 50 people at first, and “Show more” adds 50 at a time.
 - **N4** Map outlines show each grave’s state (missing record, incomplete record, documented, search match, selected), with a legend and zoom control. Missing records are not clickable. The map opens on the whole aerial, beside the floating panels, and cannot be panned or zoomed out far beyond it: it keeps a small margin around it, wide enough to bring each corner clear of the panels.
@@ -171,9 +171,9 @@ The interface ships in English; Spanish and Hebrew arrive with the `stretch` lan
 
 - Appears after an admin signs in: the explorer with editing and moderation added.
 - **A1** “Admin mode” badge and the admin’s session menu with sign-out.
-- **A3** Every person field is editable: first name and surname in both scripts, maiden name, father’s name and husband’s name, birth and death dates, age at death and the epitaph. A grave’s section, row label and stone number are shown and cannot be changed.
+- **A3** Every person field is editable: first name and surname in both scripts, maiden name, father’s name and husband’s name, birth and death dates, age at death and the epitaph. A grave’s section, row label and stone number are shown and cannot be changed. On a photo-only grave the same form adds a person, and the grave then shows as documented.
 - **A4** “Save changes” and “Discard”. Edits are not logged, and the interface offers no history view, restore or undo.
-- **A5** Tribute moderation: remove any pebble or candle. Removed items keep the status “removed”. Admins do not approve messages.
+- **A5** Tribute moderation: remove any pebble. Removed items keep the status “removed”. Admins do not approve messages. Candles carry no message, so they are not moderated.
 
 ### Application Features
 
@@ -185,7 +185,7 @@ The interface ships in English; Spanish and Hebrew arrive with the `stretch` lan
 | **Fuzzy Name Search** | `mvp` | Name search that tolerates typos, transliteration variants and imperfect Spanish–Hebrew spellings, matching each query word with E1, a byte-level name encoder, and a Spanish–Hebrew name dictionary. |
 | **Search Filters** | `mvp` | Filters on dates of birth and death, including ranges worked out from Hebrew dates and ages at death, and other record attributes that narrow the search results or the full list. |
 | **Gravestone Record View** | `mvp` | Detail panel showing a person's names, dates, age at death, father's and husband's names, maiden name and inscription in Spanish and Hebrew, alongside the grave's photographs. |
-| **Multilingual Interface** | `stretch` | Interface toggle between English (default), Spanish and Hebrew, with a right-to-left layout for Hebrew. |
+| **Multilingual Interface** | `stretch` | Interface toggle between English (default) and Spanish. |
 | **Google Authentication** | `stretch` | Google sign-in, required to place a pebble, light a candle or set a reminder, and supplying users' first names and email addresses, with the rest of the site staying public. |
 | **Pebble and Candle Lighting Feature** | `stretch` | Signed-in users can place a virtual pebble or light a virtual candle on a person's record. A pebble can carry the user's relationship to the person and a message, and appears under the user's Google first name; a candle burns for 30 days. |
 | **AI Comment Checker** | `stretch` | Every message left with a pebble passes through Claude Haiku via the Anthropic API as it is posted or edited. A message that passes is published at once, and one that fails is refused. |
@@ -331,7 +331,7 @@ Every Jupyter notebook in the repository follows this style, modelled on the tea
 
 ### Design figures
 
-- Figures (2026-12-06): the seven figures in the Project Design callout were redrawn to match its text, as `notion_figure_updates.md` listed, following the user's decisions in `notion_design_decisions_review.pdf` (both local only, kept outside the repository), and replaced in place on Notion (1a v2, 1b v5, 2 v6, 3 v5, 4a v5, 4b v5, 4c v2). Their HTML sources sit beside the PNGs in the team's local Figures folder, and `figures_source_v5.zip` there holds all seven with the shared CSS and `render.js` (Playwright, 2× scale).
+- Figures (2026-12-06, updated 2026-12-12): the seven figures in the Project Design callout were redrawn to match its text, as `notion_figure_updates.md` listed, following the user's decisions in `notion_design_decisions_review.pdf` (both local only, kept outside the repository), and replaced in place on Notion (1a v2, 1b v5, 2 v6, 3 v5, 4a v5, 4b v5, 4c v2). Their HTML sources sit beside the PNGs in the team's local Figures folder, and `figures_source_v5.zip` there holds all seven with the shared CSS and `render.js` (Playwright, 2× scale). On 2026-12-12 figures 3, 4a, 4b and 4c lost the Hebrew interface (the ES | EN | HE toggle, and react-i18next's Hebrew and RTL build), after A2 of the final review, and were replaced in place as 3 v6, 4a v6, 4b v6 and 4c v3; their sources (`architecture_v6.html`, `ui_landing_v6.html`, `ui_explorer_v6.html`, `ui_admin_v3.html`) sit beside the PNGs, rendered with the zip's `render.js` and Playwright 1.63.
 
 ### Database revisions
 
