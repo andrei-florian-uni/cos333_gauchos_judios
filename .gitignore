@@ -22,9 +22,10 @@ ocr_pipeline/.conda/
 ocr_pipeline/extraction/
 
 # Name search: the shared conda environment sits in search_algorithm/ and
-# stays local; only its environment.yml is tracked.
+# stays local; only its environment.yml and environment-pinned.yml are tracked.
 search_algorithm/*
 !search_algorithm/environment.yml
+!search_algorithm/environment-pinned.yml
 
 # Experiments: only the notebooks, their input (the curated dictionary) and
 # their outputs are tracked, except the large regenerable arrays of step 4.
