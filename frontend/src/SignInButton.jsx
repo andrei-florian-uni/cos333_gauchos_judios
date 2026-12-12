@@ -3,7 +3,9 @@
  * "Sign in" button or, once signed in, the visitor's name and sign-out. For
  * admin accounts, it opens a menu with "View as a visitor" and "Sign out".
  * Its words, and the notices about signing in (auth.js keeps their codes),
- * come from the locale files under `signIn.`.
+ * come from the locale files under `signIn.`. On the narrowest phones the
+ * "Sign in" button shows a person icon instead of its words, which screen
+ * readers still read (index.css), so the menu's button stays on the screen.
  */
 
 import { useEffect, useState } from 'react';
@@ -11,6 +13,20 @@ import { Alert, Dropdown } from 'react-bootstrap';
 import { useTranslation } from 'react-i18next';
 import { dismissMessage, isSignInAvailable, signIn, signOut } from './auth.js';
 import { useAuth } from './useAuth.js';
+
+/**
+ * A person's head and shoulders, the sign-in button's icon on narrow phones.
+ *
+ * @returns {JSX.Element} The icon, hidden from screen readers.
+ */
+function PersonIcon() {
+  return (
+    <svg className="sign-in-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+      <circle cx="8" cy="5" r="3" fill="currentColor" />
+      <path d="M2 15c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5z" fill="currentColor" />
+    </svg>
+  );
+}
 
 /**
  * Renders the sign-in control.
@@ -70,7 +86,8 @@ function SignInButton({ adminMode = false, onToggleAdminMode = null }) {
       )}
       {!session && available && (
         <button type="button" className="sign-in-button" onClick={signIn} title={t('remember.signInTitle')}>
-          {t('signIn.signIn')}
+          <PersonIcon />
+          <span className="sign-in-label">{t('signIn.signIn')}</span>
         </button>
       )}
       {message && (
