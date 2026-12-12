@@ -2,10 +2,11 @@
  * Landing page (/): the public introduction to the archive, regions H1–H5 of
  * the Project Design, under the site's navigation bar (SiteNav.jsx).
  *
- * The page has a hero over the background video (or, until the video is
- * hosted, a still aerial photo) with the map and "Learn more" buttons and a
- * name search (H1, H2), then three parts (H3, H4), each one a place the
- * navigation bar leads to:
+ * The page has a hero over the background video, with the map and "Learn
+ * more" buttons and a name search (H1, H2). A still aerial photo shows until
+ * the video plays, and in its place for a visitor who asks for less motion or
+ * whose browser asks to save data: the video is then not loaded at all. Then
+ * come three parts (H3, H4), each one a place the navigation bar leads to:
  * - #history: the historical background, two passages, each under its own
  *   title;
  * - #princeton: Princeton's student-led project, under its title and
@@ -92,6 +93,20 @@ const SOURCE_COLUMNS = [
 ];
 
 /**
+ * Whether the hero should show its still photo alone and leave the video
+ * unloaded: for a visitor who asks for less motion, or whose browser asks to
+ * save data (Save-Data, which some phones turn on for mobile data). Read once,
+ * when the page opens.
+ *
+ * @returns {boolean} True to show the still only.
+ */
+function prefersStillHero() {
+  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const saveData = navigator.connection?.saveData === true;
+  return Boolean(reduceMotion || saveData);
+}
+
+/**
  * Renders the landing page.
  *
  * @returns {JSX.Element} The page's sections, from the hero to the footer.
@@ -99,6 +114,7 @@ const SOURCE_COLUMNS = [
 function LandingPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [isVideoPlaying, setIsVideoPlaying] = useState(true);
+  const [stillOnly] = useState(prefersStillHero);
   const [carouselIndex, setCarouselIndex] = useState(0);
 
   const videoRef = useRef(null);
@@ -186,9 +202,11 @@ function LandingPage() {
       <SiteNav page="landing" />
       <main>
         <section id="home" className="hero-section landing-anchor" style={{ backgroundImage: `url(${heroStill})` }}>
-          <video ref={videoRef} className="hero-video" poster={heroStill} autoPlay loop muted playsInline>
-            <source src="/video_header_3.mp4" type="video/mp4" />
-          </video>
+          {!stillOnly && (
+            <video ref={videoRef} className="hero-video" poster={heroStill} autoPlay loop muted playsInline>
+              <source src="/video_header_3.mp4" type="video/mp4" />
+            </video>
+          )}
           <div className="hero-overlay"></div>
           
           <Container className="hero-content">
@@ -235,6 +253,8 @@ function LandingPage() {
             </Row>
           </Container>
 
+          {/* Nothing to pause when only the still shows */}
+          {!stillOnly && (
           <button type="button" className="video-pause-btn" onClick={handleToggleVideo} aria-label={isVideoPlaying ? t('landing.hero.pauseVideo') : t('landing.hero.playVideo')}>
             {isVideoPlaying ? (
               <svg width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M5.5 3.5A1.5 1.5 0 0 1 7 5v6a1.5 1.5 0 0 1-3 0V5a1.5 1.5 0 0 1 1.5-1.5zm5 0A1.5 1.5 0 0 1 12 5v6a1.5 1.5 0 0 1-3 0V5a1.5 1.5 0 0 1 1.5-1.5z"/></svg>
@@ -242,6 +262,7 @@ function LandingPage() {
               <svg width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M10.804 8 5 4.633v6.734L10.804 8zm.792-.696a.802.802 0 0 1 0 1.392l-6.363 3.692C4.713 12.69 4 12.345 4 11.692V4.308c0-.653.713-.998 1.233-.696l6.363 3.692z"/></svg>
             )}
           </button>
+          )}
         </section>
 
         {/* H3, first part: the historical background, two passages, each

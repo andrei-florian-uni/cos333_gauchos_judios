@@ -6,14 +6,18 @@
  * unsubscribe link (/unsubscribe/:token) and the signed-out page (/logout),
  * and keeps the interface language in step with the URL's ?lang= parameter
  * (see language.js) and a signed-in visitor's access token renewed (see auth.js).
+ *
+ * The explorer, which brings Leaflet and the map with it, is loaded only when
+ * a visitor opens it, so the landing page does not wait for code it does not
+ * use; a spinner shows meanwhile.
  */
 
-import { useEffect } from 'react';
+import { Suspense, lazy, useEffect } from 'react';
+import { Spinner } from 'react-bootstrap';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import LandingPage from './LandingPage.jsx';
 import PrivacyPage from './PrivacyPage.jsx';
-import ExplorePage from './ExplorePage.jsx';
 import LogoutPage from './LogoutPage.jsx';
 import UnsubscribePage from './UnsubscribePage.jsx';
 import { refreshAccessToken } from './auth.js';
@@ -21,6 +25,25 @@ import { useLanguage } from './useLanguage.js';
 
 /** How often the access token, which lasts an hour, is renewed (ms). */
 const REFRESH_INTERVAL = 30 * 60 * 1000;
+
+// Loaded on demand (see the module comment).
+const ExplorePage = lazy(() => import('./ExplorePage.jsx'));
+
+/**
+ * What shows while a page loaded on demand arrives: a spinner, with its
+ * meaning for screen readers.
+ *
+ * @returns {JSX.Element} The spinner.
+ */
+function PageLoading() {
+  const { t } = useTranslation();
+  return (
+    <div className="d-flex justify-content-center py-5" role="status">
+      <Spinner animation="border" variant="success" />
+      <span className="visually-hidden">{t('common.loading')}</span>
+    </div>
+  );
+}
 
 /**
  * Makes i18next, the page's `lang` attribute and the browser tab's title
@@ -57,15 +80,17 @@ function App() {
   return (
     <BrowserRouter>
       <LanguageSync />
-      <Routes>
-        <Route path="/" element={<LandingPage />} />
-        <Route path="/privacy" element={<PrivacyPage />} />
-        <Route path="/explore" element={<ExplorePage />} />
-        {/* The same element on both paths, so opening a record keeps the page (and its map) */}
-        <Route path="/record/:ref" element={<ExplorePage />} />
-        <Route path="/unsubscribe/:token" element={<UnsubscribePage />} />
-        <Route path="/logout" element={<LogoutPage />} />
-      </Routes>
+      <Suspense fallback={<PageLoading />}>
+        <Routes>
+          <Route path="/" element={<LandingPage />} />
+          <Route path="/privacy" element={<PrivacyPage />} />
+          <Route path="/explore" element={<ExplorePage />} />
+          {/* The same element on both paths, so opening a record keeps the page (and its map) */}
+          <Route path="/record/:ref" element={<ExplorePage />} />
+          <Route path="/unsubscribe/:token" element={<UnsubscribePage />} />
+          <Route path="/logout" element={<LogoutPage />} />
+        </Routes>
+      </Suspense>
     </BrowserRouter>
   );
 }

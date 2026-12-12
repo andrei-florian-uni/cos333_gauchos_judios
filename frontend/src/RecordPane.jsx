@@ -28,17 +28,19 @@
  * numbers and the epitaph are shown as they are.
  */
 
-import { useEffect, useState } from 'react';
-import { Button, Collapse } from 'react-bootstrap';
+import { Suspense, lazy, useEffect, useState } from 'react';
+import { Button, Collapse, Spinner } from 'react-bootstrap';
 import { useTranslation } from 'react-i18next';
 import { describeYears, formatHebrewDate, formatPersonDate, hasValue, isDerivedDate } from './recordDates.js';
 import { describeLocation, displayLatinName, personNames } from './labels.js';
 import { thumbnailUrl } from './cloudinary.js';
-import AdminRecordForm from './AdminRecordForm.jsx';
 import PhotoLightbox from './PhotoLightbox.jsx';
 import RememberBlock from './RememberBlock.jsx';
 import { shareLink } from './recordLinks.js';
 import { useLanguage } from './useLanguage.js';
+
+// Only admins use the editing form, so it is loaded the first time one opens a record.
+const AdminRecordForm = lazy(() => import('./AdminRecordForm.jsx'));
 
 /** How long the Share button says "Link copied", in milliseconds. */
 const COPIED_TIME = 2500;
@@ -278,13 +280,15 @@ function RecordPane({
       {/* The admin's form (A3, A4), or the additional details (N8): shown at
           first, folded away by "Show less" */}
       {adminMode ? (
-        <AdminRecordForm
-          key={`${record.ref}:${record.person_id ?? 'new'}:${editVersion}`}
-          record={record}
-          onSaved={onPersonSaved}
-          onChangesUpdate={onChangesUpdate}
-          saveActionRef={saveActionRef}
-        />
+        <Suspense fallback={<Spinner animation="border" variant="success" role="status" className="mx-auto my-4" />}>
+          <AdminRecordForm
+            key={`${record.ref}:${record.person_id ?? 'new'}:${editVersion}`}
+            record={record}
+            onSaved={onPersonSaved}
+            onChangesUpdate={onChangesUpdate}
+            saveActionRef={saveActionRef}
+          />
+        </Suspense>
       ) : (
         <div className="mt-auto">
           <div className="d-flex justify-content-between align-items-center mb-3">
