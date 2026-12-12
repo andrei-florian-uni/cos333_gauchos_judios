@@ -54,7 +54,7 @@ Minor implementation details that don't contradict the design go in Additional C
 
 ## 2. Project Design
 
-<!-- notion: https://app.notion.com/p/3d21903c4ad280eb9cf7ee5c50f0b5ac (Semester Project › right column › "Project Design" callout) | notion-edited: 2026-12-06T17:17:45Z | synced: 2026-12-06T17:18Z -->
+<!-- notion: https://app.notion.com/p/3d21903c4ad280eb9cf7ee5c50f0b5ac (Semester Project › right column › "Project Design" callout) | notion-edited: 2026-12-07T03:42:10Z | synced: 2026-12-07T15:43Z -->
 
 Gauchos Judíos is a public web archive of the Jewish agricultural-colony cemetery in Entre Ríos, Argentina, with complete photographic coverage of its women’s and children’s sections, built from roughly 2,600 field photographs of 788 gravestones taken with the Effron Center and PIIRS. Visitors arrive on a landing page that introduces the community and the fieldwork, then explore the cemetery on an interactive aerial map, finding relatives by name even where Spanish and Hebrew spellings diverge. The MVP is read-only and open to everyone; stretch goals add Google sign-in, virtual pebbles and candles with AI-checked messages, yahrzeit reminders, an admin interface, and a trilingual, mobile-friendly interface. An offline pipeline prepares the data beforehand, transcribing the photographs with Gemini, measuring accuracy on a hand-checked sample and loading the results into PostgreSQL. In the figures below, solid outlines mark MVP elements and dashed ochre outlines mark stretch goals.
 
@@ -328,7 +328,7 @@ Every Jupyter notebook in the repository follows this style, modelled on the tea
 
 ### Design figures
 
-- Figures (2026-12-06): the seven figures in the Project Design callout lag its text. `notion_figure_updates.md` lists the changes for the agent that edits them, following the user's decisions in `notion_design_decisions_review.pdf` (both local only, kept outside the repository); the callout's text already carries the accepted wording.
+- Figures (2026-12-06): the seven figures in the Project Design callout were redrawn to match its text, as `notion_figure_updates.md` listed, following the user's decisions in `notion_design_decisions_review.pdf` (both local only, kept outside the repository), and replaced in place on Notion (1a v2, 1b v5, 2 v6, 3 v5, 4a v5, 4b v5, 4c v2). Their HTML sources sit beside the PNGs in the team's local Figures folder, and `figures_source_v5.zip` there holds all seven with the shared CSS and `render.js` (Playwright, 2× scale).
 
 ### Database revisions
 
