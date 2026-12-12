@@ -487,7 +487,10 @@
     "invalid_fields": "Hay campos que corregir.",
     "date_out_of_range": "Uno o más valores de fecha están fuera del rango permitido.",
     "bad_parameter": "La solicitud no es válida.",
-    "server_error": "El servidor no pudo completar la solicitud."
+    "server_error": "El servidor no pudo completar la solicitud.",
+    "not_found": "Esta dirección no existe.",
+    "method_not_allowed": "La solicitud no es válida.",
+    "body_too_large": "La solicitud es demasiado grande."
   },
   "map": {
     "legend": "Referencias",
@@ -509,7 +512,6 @@
     "choosePerson": "Elegí una persona",
     "zoomIn": "Acercar",
     "zoomOut": "Alejar",
-    "demoLayout": "Diseño de demostración: las tumbas se muestran en una cuadrícula por sección, fila y lápida, no donde están realmente.",
     "nonePlaced": "Todavía no hay tumbas ubicadas en el mapa.",
     "loading": "Cargando el mapa del cementerio…"
   },
@@ -625,6 +627,10 @@
     "title": "Cerraste la sesión",
     "stillGoogle": "Tu sesión de Google sigue abierta en este navegador.",
     "back": "Volver al explorador del cementerio"
+  },
+  "notFound": {
+    "title": "Página no encontrada",
+    "text": "No hay ninguna página en esta dirección. Puede que el enlace tenga un error o que la página se haya movido."
   },
   "signIn": {
     "adminPill": "ADMIN",

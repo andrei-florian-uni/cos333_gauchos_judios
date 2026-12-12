@@ -410,6 +410,25 @@ html, body {
   box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.12);
 }
 
+/* On a phone the menu is capped at the screen's height below the navigation
+   bar and scrolls inside, with Clear all and Show results kept in view at its
+   bottom (FiltersMenu.jsx keeps the menu itself on the screen). */
+@media (max-width: 767.98px) {
+  .filters-menu {
+    max-height: calc(100dvh - 72px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-bottom: 0;
+  }
+
+  .filters-actions {
+    position: sticky;
+    bottom: 0;
+    padding-bottom: 1rem;
+    background-color: var(--bs-dropdown-bg, #ffffff);
+  }
+}
+
 .filters-apply,
 .filters-apply:hover,
 .filters-apply:focus {
@@ -724,6 +743,12 @@ html, body {
   margin-left: 1rem;
 }
 
+/* A flex item that may shrink below its content's width, so that text in it
+   can be cut short (the site name; a record's dates beside its portrait) */
+.min-w-0 {
+  min-width: 0;
+}
+
 /* The sign-in control, on the explore page only (SiteNav.jsx) */
 .site-nav-sign-in {
   margin-left: 1rem;
@@ -1010,9 +1035,12 @@ html, body {
     align-items: stretch;
   }
 
+  /* min-height: 0 lets a panel shrink to the container's 60%, so that its
+     list scrolls inside it rather than running out of sight below. */
   .explore-panel {
     width: auto;
     min-width: 0;
+    min-height: 0;
   }
 
   .map-legend {
@@ -1104,6 +1132,60 @@ html, body {
   font-size: 0.7rem;
   font-weight: 700;
   line-height: 1;
+}
+
+/* ── Phones: tap targets of at least 44 × 44 pixels ──────────────────────────
+   Apple and Google advise 44 to 48 pixels for anything tapped. A small
+   control marked .tap-target gets an invisible hit area of that size centred
+   on it, so its look, its type and the layout around it stay as they are.
+   The section choices in Filters get the room through their labels' padding;
+   the language toggle, which clips anything outside it, and the zoom buttons
+   are made taller themselves. */
+@media (max-width: 767.98px) {
+  .tap-target {
+    position: relative;
+  }
+
+  .tap-target::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+
+  a.tap-target {
+    display: inline-block;
+  }
+
+  .filters-menu .form-check-inline {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin-right: 0.5rem;
+  }
+
+  .filters-menu .form-check-inline .form-check-input {
+    margin-top: 0;
+  }
+
+  .filters-menu .form-check-inline .form-check-label {
+    padding: 0.7rem 0.25rem 0.7rem 0.4rem;
+  }
+
+  .language-option {
+    min-height: 44px;
+  }
+
+  /* Three classes, to win over leaflet.css's .leaflet-touch .leaflet-bar a,
+     which loads after this file */
+  .cemetery-map .leaflet-control-zoom.leaflet-bar a {
+    width: 44px;
+    height: 44px;
+    line-height: 44px;
+  }
 }
 
 /* ── Map labels ──────────────────────────────────────────────────────────── */
@@ -1433,6 +1515,43 @@ button.record-portrait:focus-visible,
 @media (max-width: 576px) {
   .sign-in-name {
     display: none;
+  }
+}
+
+/* The person icon that stands for "Sign in" on the narrowest phones */
+.sign-in-icon {
+  display: none;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+/* Below 400 pixels the bar has no room for the words "Iniciar sesión" beside
+   the site name and the menu's button: the button shows the icon, and its
+   words are kept, unseen, for screen readers. */
+@media (max-width: 399.98px) {
+  .sign-in-button:has(.sign-in-icon) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 40px;
+    padding: 0.25rem 0.5rem;
+  }
+
+  .sign-in-icon {
+    display: block;
+  }
+
+  .sign-in-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
   }
 }
 

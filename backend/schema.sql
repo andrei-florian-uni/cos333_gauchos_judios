@@ -1,9 +1,8 @@
 -- The archive's five MVP tables (Project Design › Application Data Structure).
 --
 -- import.py runs this file before every load. Every statement is safe to run
--- again: tables, types, columns and checks are created only when missing. A
--- database filled to the earlier schema is cleared first with
--- `python backend/import.py --rebuild`.
+-- again: tables, types, columns, checks and indexes are created only when
+-- missing.
 
 CREATE EXTENSION IF NOT EXISTS vector;          -- pgvector, for name_vectors.embedding
 
@@ -136,6 +135,8 @@ CREATE TABLE IF NOT EXISTS photo (
     sort_order           integer NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS photo_grave_id ON photo (grave_id);
+-- At most one main photo per grave: the one the map and the results list show.
+CREATE UNIQUE INDEX IF NOT EXISTS photo_one_main ON photo (grave_id) WHERE kind = 'main';
 
 -- Each spelling of a first name or surname, with its E1 vector for search.
 -- No foreign key: one spelling is shared by many people.

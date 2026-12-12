@@ -5,11 +5,8 @@
  * Leaflet's CRS.Simple has its y axis pointing up, so a point [x, y] is drawn
  * at the map position [-y, x]; the image then fills [[-height, 0], [0, width]].
  *
- * Until the team has placed the graves (placements.json, loaded by
- * import.py --placements), no grave has an outline. During development
- * `demoLayout` can lay the graves out in a grid instead, by section, row and
- * stone, so the map and its link to the search can be tried. Those positions
- * are not the graves' real positions, and the map says so.
+ * A grave gets its outline from the stone mapping (placements.json, loaded
+ * by import.py --placements); a grave without one is not drawn.
  *
  * Nothing here touches React or Leaflet, so every function can be tested alone.
  */
@@ -121,93 +118,21 @@ export function boundsOfGraves(graves) {
   return [[-Math.max(...ys), Math.min(...xs)], [-Math.min(...ys), Math.max(...xs)]];
 }
 
-// ── The demo grid ───────────────────────────────────────────────────────────
-const SECTION_ORDER = ['women', 'children', 'men'];   // left to right
-const DEMO = {
-  stoneWidth: 16,      // pixels of one stone, across the row
-  stoneHeight: 24,     // pixels of one stone, along the path between rows
-  stoneGap: 6,         // between two stones of a row
-  rowGap: 14,          // between two rows
-  sectionGap: 90,      // between two sections
-  margin: 40,          // around the whole grid
-};
-
-/**
- * Orders row labels as a visitor would read them: by their leading number,
- * then by the rest ("2" < "2B" < "5.5C" < "10"), and rows without a number
- * ("MISC2") after the numbered ones.
- *
- * @param {string} a A row label.
- * @param {string} b Another row label.
- * @returns {number} Negative when `a` comes first, positive when `b` does, 0 if equal.
- */
-export function compareRowLabels(a, b) {
-  const numberA = a.match(/^[0-9]+(\.[0-9]+)?/);
-  const numberB = b.match(/^[0-9]+(\.[0-9]+)?/);
-  if (numberA && !numberB) return -1;
-  if (!numberA && numberB) return 1;
-  if (numberA && numberB) {
-    const difference = parseFloat(numberA[0]) - parseFloat(numberB[0]);
-    if (difference !== 0) return difference;
-  }
-  return a.localeCompare(b);
-}
-
-/**
- * Lays the graves out in a grid: sections side by side (women, children, men),
- * each section's rows one under another, and each row's stones from left to
- * right by stone number. For development only: these are not real positions.
- *
- * @param {Array<object>} graves Graves from /api/map/graves (section, row, stone, …).
- * @returns {{graves: Array<object>, width: number, height: number}} Every grave
- *   given an outline (a rectangle) and a centroid, and the grid's size in pixels.
- */
-export function demoLayout(graves) {
-  const placed = [];
-  let sectionLeft = DEMO.margin;
-  let height = 0;
-
-  for (const section of SECTION_ORDER) {
-    const inSection = graves.filter((grave) => grave.section === section);
-    if (inSection.length === 0) continue;
-    const rows = [...new Set(inSection.map((grave) => grave.row))].sort(compareRowLabels);
-    let sectionWidth = 0;
-
-    rows.forEach((row, rowIndex) => {
-      const top = DEMO.margin + rowIndex * (DEMO.stoneHeight + DEMO.rowGap);
-      for (const grave of inSection.filter((g) => g.row === row)) {
-        const left = sectionLeft + (grave.stone - 1) * (DEMO.stoneWidth + DEMO.stoneGap);
-        const right = left + DEMO.stoneWidth;
-        const bottom = top + DEMO.stoneHeight;
-        placed.push({
-          ...grave,
-          outline: [[left, top], [right, top], [right, bottom], [left, bottom]],
-          centroid: [(left + right) / 2, (top + bottom) / 2],
-        });
-        sectionWidth = Math.max(sectionWidth, right - sectionLeft);
-        height = Math.max(height, bottom + DEMO.margin);
-      }
-    });
-    sectionLeft += sectionWidth + DEMO.sectionGap;
-  }
-  const width = sectionLeft - DEMO.sectionGap + DEMO.margin;
-  return { graves: placed, width: Math.max(width, 2 * DEMO.margin), height: Math.max(height, 2 * DEMO.margin) };
-}
+// Pixels left around the outlines when the cemetery row gives no image size.
+const DRAWING_MARGIN = 40;
 
 /**
  * Decides what the map draws from the answer of /api/map/graves.
  *
  * Placed graves are drawn where they are, on an image of the size the
  * cemetery row records (or, without one, just big enough for the outlines).
- * When no grave is placed and the demo grid is allowed, the grid is used.
  *
  * @param {{image: ?object, graves: Array<object>}} data The API's answer.
- * @param {boolean} allowDemo Whether the demo grid may be used.
- * @returns {{graves: Array<object>, shapes: Array<object>, width: number, height: number, demo: boolean}}
+ * @returns {{graves: Array<object>, shapes: Array<object>, width: number, height: number}}
  *   The graves drawn (those with an outline), the shapes that draw them (see
- *   `groupShapes`), the drawing's size in pixels, and whether it is the demo grid.
+ *   `groupShapes`) and the drawing's size in pixels.
  */
-export function resolveLayout(data, allowDemo) {
+export function resolveLayout(data) {
   const placed = data.graves.filter((grave) => grave.outline && grave.outline.length >= 3);
   let layout;
   if (placed.length > 0) {
@@ -215,14 +140,11 @@ export function resolveLayout(data, allowDemo) {
     // box is [[-maxY, minX], [-minY, maxX]]: the outlines reach maxX across and maxY down.
     layout = {
       graves: placed,
-      width: data.image?.width || Math.ceil(box[1][1]) + DEMO.margin,
-      height: data.image?.height || Math.ceil(-box[0][0]) + DEMO.margin,
-      demo: false,
+      width: data.image?.width || Math.ceil(box[1][1]) + DRAWING_MARGIN,
+      height: data.image?.height || Math.ceil(-box[0][0]) + DRAWING_MARGIN,
     };
-  } else if (allowDemo && data.graves.length > 0) {
-    layout = { ...demoLayout(data.graves), demo: true };
   } else {
-    layout = { graves: [], width: data.image?.width || 1000, height: data.image?.height || 750, demo: false };
+    layout = { graves: [], width: data.image?.width || 1000, height: data.image?.height || 750 };
   }
   layout.shapes = groupShapes(layout.graves);
   return layout;
@@ -300,16 +222,14 @@ export function tileLevels(width, height) {
  * run from minus the top level to 0; zooming closer enlarges the full-size tiles.
  *
  * @param {?object} image The aerial's width, height and tiles_path from the API.
- * @param {boolean} isDemo Whether the map shows the demo grid, which the aerial
- *   would not match.
  * @param {string} defaultPath Where the tiles are when the cemetery row names
  *   no tiles_path: the static site's own /tiles.
  * @returns {?object} The layer's url template, tileSize, zoomOffset,
  *   minNativeZoom, maxNativeZoom, minZoom and bounds; null when there is no
  *   aerial to draw.
  */
-export function aerialTiles(image, isDemo, defaultPath) {
-  if (isDemo || !image?.width || !image?.height) return null;
+export function aerialTiles(image, defaultPath) {
+  if (!image?.width || !image?.height) return null;
   const topLevel = tileLevels(image.width, image.height) - 1;
   const path = (image.tiles_path || defaultPath).replace(/\/+$/, '');
   return {
@@ -328,7 +248,7 @@ export function aerialTiles(image, isDemo, defaultPath) {
 
 /**
  * Works out how far the map may be panned (Leaflet's `maxBounds`): the
- * drawing (the aerial, or the demo grid) with a small margin on every side,
+ * drawing (the aerial) with a small margin on every side,
  * plus room beside it on the sides the floating panels cover, so that every
  * corner of the drawing can still be brought out from under them.
  *
@@ -355,6 +275,49 @@ export function panBounds(width, height, marginPixels, covered, zoom) {
     [-height - margin - covered.bottom * unitsPerPixel, -margin - covered.left * unitsPerPixel],
     [margin, width + margin],
   ];
+}
+
+/**
+ * Returns how far a point lies from a segment.
+ *
+ * @param {{x: number, y: number}} point The point.
+ * @param {{x: number, y: number}} start One end of the segment.
+ * @param {{x: number, y: number}} end The other end.
+ * @returns {number} The shortest distance, in the points' units.
+ */
+function distanceToSegment(point, start, end) {
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+  const lengthSquared = dx * dx + dy * dy;
+  // How far along the segment the point's foot lies, from 0 (start) to 1 (end)
+  const along = lengthSquared === 0 ? 0
+    : Math.min(1, Math.max(0, ((point.x - start.x) * dx + (point.y - start.y) * dy) / lengthSquared));
+  return Math.hypot(point.x - (start.x + along * dx), point.y - (start.y + along * dy));
+}
+
+/**
+ * Returns how far a point lies from a polygon: 0 inside it, else the distance
+ * to its nearest edge. The map uses it to open a grave tapped just beside it.
+ *
+ * @param {{x: number, y: number}} point The point, e.g. a tap in screen pixels.
+ * @param {Array<{x: number, y: number}>} corners The polygon's corners, in order.
+ * @returns {number} The distance, in the points' units.
+ */
+export function distanceToPolygon(point, corners) {
+  let inside = false;
+  let nearest = Infinity;
+  for (let i = 0, j = corners.length - 1; i < corners.length; j = i, i += 1) {
+    const a = corners[j];
+    const b = corners[i];
+    // A ray from the point to the right crosses the edge a–b: an odd number
+    // of crossings means the point is inside.
+    if ((b.y > point.y) !== (a.y > point.y)
+      && point.x < ((a.x - b.x) * (point.y - b.y)) / (a.y - b.y) + b.x) {
+      inside = !inside;
+    }
+    nearest = Math.min(nearest, distanceToSegment(point, a, b));
+  }
+  return inside ? 0 : nearest;
 }
 
 /**

@@ -487,7 +487,10 @@
     "invalid_fields": "Some fields need fixing.",
     "date_out_of_range": "One or more date values are outside the allowed range.",
     "bad_parameter": "The request was not valid.",
-    "server_error": "The server could not complete the request."
+    "server_error": "The server could not complete the request.",
+    "not_found": "This address does not exist.",
+    "method_not_allowed": "The request was not valid.",
+    "body_too_large": "The request was too large."
   },
   "map": {
     "legend": "Legend",
@@ -509,7 +512,6 @@
     "choosePerson": "Choose a person",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
-    "demoLayout": "Demo layout: graves are set out in a grid by section, row and stone, not where they really lie.",
     "nonePlaced": "No graves have been placed on the map yet.",
     "loading": "Loading the cemetery map…"
   },
@@ -625,6 +627,10 @@
     "title": "You are signed out",
     "stillGoogle": "You are still signed in to your Google account in this browser.",
     "back": "Back to the cemetery explorer"
+  },
+  "notFound": {
+    "title": "Page not found",
+    "text": "There is no page at this address. The link may be mistyped, or the page may have moved."
   },
   "signIn": {
     "adminPill": "ADMIN",

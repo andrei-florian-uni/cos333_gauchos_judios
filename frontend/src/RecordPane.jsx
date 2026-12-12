@@ -28,17 +28,19 @@
  * numbers and the epitaph are shown as they are.
  */
 
-import { useEffect, useState } from 'react';
-import { Button, Collapse } from 'react-bootstrap';
+import { Suspense, lazy, useEffect, useState } from 'react';
+import { Button, Collapse, Spinner } from 'react-bootstrap';
 import { useTranslation } from 'react-i18next';
 import { describeYears, formatHebrewDate, formatPersonDate, hasValue, isDerivedDate } from './recordDates.js';
 import { describeLocation, displayLatinName, personNames } from './labels.js';
 import { thumbnailUrl } from './cloudinary.js';
-import AdminRecordForm from './AdminRecordForm.jsx';
 import PhotoLightbox from './PhotoLightbox.jsx';
 import RememberBlock from './RememberBlock.jsx';
 import { shareLink } from './recordLinks.js';
 import { useLanguage } from './useLanguage.js';
+
+// Only admins use the editing form, so it is loaded the first time one opens a record.
+const AdminRecordForm = lazy(() => import('./AdminRecordForm.jsx'));
 
 /** How long the Share button says "Link copied", in milliseconds. */
 const COPIED_TIME = 2500;
@@ -76,9 +78,11 @@ function DetailField({ label, value, isHebrew = false, note = null, wide = false
 }
 
 /**
- * The Share button (N5): copies a link to the record, and says so for a
- * moment. Where the browser does not allow copying, it shows the link in a
- * prompt to copy by hand.
+ * The Share button (N5). Where the browser has a share sheet, as phones do,
+ * it opens it with the person's name and a link to the record, to send by
+ * message or email in one step. Elsewhere it copies the link and says so for
+ * a moment, or, where copying is not allowed, shows the link in a prompt to
+ * copy by hand.
  *
  * @param {object} props
  * @param {object} props.record The record pane's record (ref, persons, person_id).
@@ -96,9 +100,19 @@ function ShareButton({ record }) {
     return () => window.clearTimeout(timer);
   }, [copied]);
 
-  /** Copies the link, or shows it when copying is not allowed. */
+  /** Shares the link, or copies it, or shows it (see ShareButton). */
   const handleClick = async () => {
     const link = shareLink(record, language);
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: personNames(record, t).primary, url: link });
+        return;
+      } catch (error) {
+        // Closing the share sheet is a change of mind, not a failure.
+        if (error?.name === 'AbortError') return;
+        // Any other refusal falls back to copying the link.
+      }
+    }
     try {
       await navigator.clipboard.writeText(link);
       setCopied(true);
@@ -177,12 +191,12 @@ function RecordPane({
           controls, then the name and the Hebrew name */}
       <div className="record-sticky-head">
         <div className="d-flex justify-content-between align-items-center mb-2">
-          <Button variant="link" className="p-0 text-decoration-none text-secondary fw-semibold" onClick={onClose}>
+          <Button variant="link" className="tap-target p-0 text-decoration-none text-secondary fw-semibold" onClick={onClose}>
             ← {t('record.backToResults')}
           </Button>
           <div>
             <ShareButton record={record} />
-            <Button variant="light" size="sm" onClick={onClose} aria-label={t('common.close')}>
+            <Button variant="light" size="sm" className="tap-target" onClick={onClose} aria-label={t('common.close')}>
               ×
             </Button>
           </div>
@@ -266,13 +280,15 @@ function RecordPane({
       {/* The admin's form (A3, A4), or the additional details (N8): shown at
           first, folded away by "Show less" */}
       {adminMode ? (
-        <AdminRecordForm
-          key={`${record.ref}:${record.person_id ?? 'new'}:${editVersion}`}
-          record={record}
-          onSaved={onPersonSaved}
-          onChangesUpdate={onChangesUpdate}
-          saveActionRef={saveActionRef}
-        />
+        <Suspense fallback={<Spinner animation="border" variant="success" role="status" className="mx-auto my-4" />}>
+          <AdminRecordForm
+            key={`${record.ref}:${record.person_id ?? 'new'}:${editVersion}`}
+            record={record}
+            onSaved={onPersonSaved}
+            onChangesUpdate={onChangesUpdate}
+            saveActionRef={saveActionRef}
+          />
+        </Suspense>
       ) : (
         <div className="mt-auto">
           <div className="d-flex justify-content-between align-items-center mb-3">
@@ -280,7 +296,7 @@ function RecordPane({
             <Button
               variant="link"
               size="sm"
-              className="record-details-toggle p-0 text-decoration-none fw-semibold"
+              className="record-details-toggle tap-target p-0 text-decoration-none fw-semibold"
               onClick={onToggleDetails}
               aria-controls="additional-details-collapse"
               aria-expanded={detailsOpen}
