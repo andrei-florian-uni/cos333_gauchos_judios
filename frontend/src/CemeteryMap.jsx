@@ -20,9 +20,12 @@
  * The explore page loads the graves (/api/map/graves) once, for its list of
  * people and for the map, and hands them in; the map fetches nothing itself.
  *
- * The search and record panels float over the left of the map, so the map is
- * told which element covers it (`coveredRef`) and keeps what it focuses on in
- * the part still visible.
+ * The search and record panels float over the left of the map (along its
+ * bottom on a phone), so the map is told which element covers it
+ * (`coveredRef`) and keeps what it focuses on in the part still visible. The
+ * panels change size after the map has moved (a record or the results list
+ * loading), so a move the map made on its own is made again once they settle,
+ * and the + and − buttons zoom about the centre of the visible part.
  *
  * The map is held to the drawing (MapBounds): it cannot be dragged, or zoomed
  * out, far past the aerial into empty grey space, but keeps a small margin
@@ -37,7 +40,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  MapContainer, Marker, Polygon, TileLayer, Tooltip, ZoomControl, useMap, useMapEvents,
+  MapContainer, Marker, Polygon, TileLayer, Tooltip, useMap, useMapEvents,
 } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -57,6 +60,7 @@ const MAX_COVERED_SHARE = 0.75;   // never treat more than this share of the map
 const CHOOSER_ROOM = 280;         // pixels the chooser needs beside and below a click
 const ROW_LABEL_ZOOM = -1;        // row labels appear from this zoom in; farther out they crowd
 const PAN_MARGIN = 100;           // screen pixels of margin the map may show around the drawing
+const SETTLE_PIXELS = 8;          // a change in the panels' cover smaller than this is ignored
 
 /**
  * Writes a person's name for the map: the Latin name, else the Hebrew one, as
@@ -175,8 +179,11 @@ function focusPadding(map, coveredRef) {
  * • Zooming out stops once the whole drawing fits in the part of the map the
  *   panels leave visible.
  * Both depend on the zoom and on the panels' size, so they are worked out
- * again after every zoom, when the window is resized, and when the panels
- * change size (a record opening or closing, the list opening).
+ * again after every move or zoom, when the window is resized, and when the
+ * panels change size (a record opening or closing, the list opening). While
+ * the map is moving they wait for the move to end: setting them makes Leaflet
+ * pull the view back inside at once, which would cut short a move under way
+ * (such as the flight to a grave just opened).
  *
  * @param {object} props
  * @param {number} props.width The drawing's width in map units.
@@ -188,31 +195,44 @@ function MapBounds({ width, height, coveredRef }) {
   const map = useMap();
 
   useEffect(() => {
+    let moving = false;               // true from a move's start to its end
+
     /** Sets the farthest zoom and the pan limits for the map as it is now. */
     const update = () => {
+      if (moving) return;             // done again when the move ends
       const covered = coveredSides(map, coveredRef);
       // getBoundsZoom takes the padding as the pixels to leave free in all,
       // across (both sides) and down (top and bottom).
       const freePixels = [covered.left + 2 * EDGE_PADDING, covered.bottom + 2 * EDGE_PADDING];
       const fitZoom = map.getBoundsZoom([[-height, 0], [0, width]], false, freePixels);
       map.setMinZoom(Math.max(MIN_MAP_ZOOM, fitZoom));
-      // Set only when they change: setting them makes Leaflet pull the view
-      // back inside at once, which would cut short a move under way (such as
-      // the flight to a grave just opened) for no reason.
+      // Set only when they change, since setting them may move the view.
       const limits = L.latLngBounds(panBounds(width, height, PAN_MARGIN, covered, map.getZoom()));
       if (!map.options.maxBounds || !limits.equals(map.options.maxBounds, 0.5)) {
         map.setMaxBounds(limits);
       }
     };
 
+    const startMove = () => {
+      moving = true;
+    };
+    const endMove = () => {
+      moving = false;
+      update();
+    };
+
     update();
-    map.on('zoomend resize', update);
+    map.on('movestart', startMove);
+    map.on('moveend', endMove);
+    map.on('resize', update);
     // The panels' size changes without the map's, so they are watched apart.
     const panels = coveredRef.current;
     const observer = panels && 'ResizeObserver' in window ? new ResizeObserver(update) : null;
     if (observer) observer.observe(panels);
     return () => {
-      map.off('zoomend resize', update);
+      map.off('movestart', startMove);
+      map.off('moveend', endMove);
+      map.off('resize', update);
       if (observer) observer.disconnect();
     };
   }, [map, width, height, coveredRef]);
@@ -291,6 +311,12 @@ const ShapeOutline = memo(function ShapeOutline({ shape, isMatch, isSelected, on
  * when a new search finishes (unless a grave is open). Each time it keeps
  * clear of the panels. It draws nothing.
  *
+ * The panels often change size just after such a move: a record or a list of
+ * results loads into them, and on a phone, where they lie along the bottom,
+ * they grow over the part of the map the move aimed at. So the last move is
+ * remembered and made again whenever the panels settle at another size, until
+ * the visitor moves the map themselves or closes the record.
+ *
  * @param {object} props
  * @param {Array<Array<number>>} props.fullBounds The whole drawing, as Leaflet bounds.
  * @param {Array<object>} props.graves The graves on the map.
@@ -304,33 +330,137 @@ function MapFocus({ fullBounds, graves, selectedRef, matchRefs, coveredRef }) {
   // The selection, readable from the matches' effect without making it run
   // again whenever the selection changes.
   const selectedNow = useRef(selectedRef);
+  // The last move the map made on its own, `{move, covered}`: the move, as a
+  // function of the padding to keep free, and how much the panels covered
+  // when it was made. Null once the visitor moves the map.
+  const lastFocus = useRef(null);
+
+  /**
+   * Makes a move and remembers it, so it can be made again (see lastFocus).
+   *
+   * @param {function(object): void} move Moves the map, given Leaflet's
+   *   paddingTopLeft and paddingBottomRight options.
+   */
+  const focus = useCallback((move) => {
+    lastFocus.current = { move, covered: coveredSides(map, coveredRef) };
+    move(focusPadding(map, coveredRef));
+  }, [map, coveredRef]);
+
+  // Closing the record ends its focus: the map stays where it is.
   useEffect(() => {
+    if (selectedNow.current && !selectedRef) lastFocus.current = null;
     selectedNow.current = selectedRef;
   }, [selectedRef]);
 
   // At first, show the whole aerial beside the panels rather than under them.
   // The move is made at once, not animated: there is nothing to animate from,
-  // and a move still under way would be cut short when MapBounds sets the
-  // pan limits.
+  // and it must be in place before MapBounds sets its first pan limits.
   useEffect(() => {
-    map.fitBounds(fullBounds, { ...focusPadding(map, coveredRef), animate: false });
-  }, [map, fullBounds, coveredRef]);
+    focus((padding) => map.fitBounds(fullBounds, { ...padding, animate: false }));
+  }, [map, fullBounds, focus]);
 
+  // The flights below start on the next frame, once MapBounds has set its
+  // limits for this render: setting them during a flight would cut it short.
   useEffect(() => {
     const grave = selectedRef && graves.find((g) => g.ref === selectedRef);
-    if (!grave) return;
-    map.flyToBounds(boundsOfGraves([grave]), {
-      ...focusPadding(map, coveredRef), maxZoom: MAX_FOCUS_ZOOM, duration: 0.6,
-    });
-  }, [map, graves, selectedRef, coveredRef]);
+    if (!grave) return undefined;
+    const frame = requestAnimationFrame(() => focus((padding) => map.flyToBounds(
+      boundsOfGraves([grave]), { ...padding, maxZoom: MAX_FOCUS_ZOOM, duration: 0.6 },
+    )));
+    return () => cancelAnimationFrame(frame);
+  }, [map, graves, selectedRef, focus]);
 
   useEffect(() => {
-    if (selectedNow.current || matchRefs.size === 0) return;
+    if (selectedNow.current || matchRefs.size === 0) return undefined;
     const box = boundsOfGraves(graves.filter((grave) => matchRefs.has(grave.ref)));
-    if (!box) return;
-    map.flyToBounds(box, { ...focusPadding(map, coveredRef), maxZoom: MAX_FOCUS_ZOOM, duration: 0.6 });
-  }, [map, graves, matchRefs, coveredRef]);
+    if (!box) return undefined;
+    const frame = requestAnimationFrame(() => focus((padding) => map.flyToBounds(
+      box, { ...padding, maxZoom: MAX_FOCUS_ZOOM, duration: 0.6 },
+    )));
+    return () => cancelAnimationFrame(frame);
+  }, [map, graves, matchRefs, focus]);
 
+  // When the panels settle at another size, make the last move again.
+  useEffect(() => {
+    const panels = coveredRef.current;
+    if (!panels || !('ResizeObserver' in window)) return undefined;
+    const observer = new ResizeObserver(() => {
+      const last = lastFocus.current;
+      if (!last) return;
+      const covered = coveredSides(map, coveredRef);
+      if (Math.abs(covered.left - last.covered.left) < SETTLE_PIXELS
+        && Math.abs(covered.bottom - last.covered.bottom) < SETTLE_PIXELS) return;
+      last.covered = covered;
+      last.move(focusPadding(map, coveredRef));
+    });
+    observer.observe(panels);
+    return () => observer.disconnect();
+  }, [map, coveredRef]);
+
+  // A visitor who drags, zooms, taps or uses the keys on the map has taken
+  // over: their view is not changed when the panels settle.
+  useEffect(() => {
+    const container = map.getContainer();
+    const forget = () => {
+      lastFocus.current = null;
+    };
+    container.addEventListener('pointerdown', forget);
+    container.addEventListener('wheel', forget, { passive: true });
+    container.addEventListener('keydown', forget);
+    return () => {
+      container.removeEventListener('pointerdown', forget);
+      container.removeEventListener('wheel', forget);
+      container.removeEventListener('keydown', forget);
+    };
+  }, [map]);
+
+  return null;
+}
+
+/**
+ * The zoom buttons (+ and −). Leaflet's own zoom about the centre of the
+ * map, which on a phone lies behind the panel along the bottom; these zoom
+ * about the centre of the part the panels leave visible, so whatever is in
+ * view stays in view. They are Leaflet's zoom control with its two click
+ * handlers (`_zoomIn`, `_zoomOut` in Leaflet 1.9) replaced, so they keep its
+ * look and its greying out at the farthest zooms.
+ *
+ * @param {object} props
+ * @param {{current: ?HTMLElement}} props.coveredRef The panels floating over the map.
+ * @param {string} props.zoomInTitle The + button's title.
+ * @param {string} props.zoomOutTitle The − button's title.
+ * @returns {null} Nothing; Leaflet draws the buttons.
+ */
+function VisibleZoomControl({ coveredRef, zoomInTitle, zoomOutTitle }) {
+  const map = useMap();
+  useEffect(() => {
+    /**
+     * Zooms by `delta` steps about the centre of the visible part of the map.
+     *
+     * @param {number} delta Zoom levels to add (negative to zoom out).
+     */
+    const zoomAboutVisibleCentre = (delta) => {
+      const size = map.getSize();
+      const { left, bottom } = coveredSides(map, coveredRef);
+      const centre = L.point(left + (size.x - left) / 2, (size.y - bottom) / 2);
+      map.setZoomAround(centre, map.getZoom() + delta);
+    };
+    const VisibleZoom = L.Control.Zoom.extend({
+      _zoomIn(event) {
+        if (!this._disabled && map.getZoom() < map.getMaxZoom()) {
+          zoomAboutVisibleCentre(map.options.zoomDelta * (event.shiftKey ? 3 : 1));
+        }
+      },
+      _zoomOut(event) {
+        if (!this._disabled && map.getZoom() > map.getMinZoom()) {
+          zoomAboutVisibleCentre(-map.options.zoomDelta * (event.shiftKey ? 3 : 1));
+        }
+      },
+    });
+    const control = new VisibleZoom({ position: 'topright', zoomInTitle, zoomOutTitle });
+    control.addTo(map);
+    return () => control.remove();
+  }, [map, coveredRef, zoomInTitle, zoomOutTitle]);
   return null;
 }
 
@@ -469,7 +599,7 @@ function MapLegend({ shapes }) {
  * @returns {JSX.Element} The map, with its legend and any message.
  */
 function CemeteryMap({ mapData, loadError, matchRefs, selectedRef, onOpenRecord, coveredRef }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const [chooser, setChooser] = useState(null);
   // The map's frame, measured to keep the chooser inside it.
   const frameRef = useRef(null);
@@ -533,10 +663,9 @@ function CemeteryMap({ mapData, loadError, matchRefs, selectedRef, onOpenRecord,
           attributionControl={false}
           className="cemetery-map-canvas"
         >
-          {/* Keyed by the language, since Leaflet sets the buttons' titles only once */}
-          <ZoomControl
-            key={i18n.language}
-            position="topright"
+          {/* Made again when the language changes, since Leaflet sets the titles only once */}
+          <VisibleZoomControl
+            coveredRef={coveredRef}
             zoomInTitle={t('map.zoomIn')}
             zoomOutTitle={t('map.zoomOut')}
           />
