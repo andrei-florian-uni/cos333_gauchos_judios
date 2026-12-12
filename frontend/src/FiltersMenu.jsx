@@ -9,7 +9,10 @@
  *
  * The pop-up is a react-bootstrap Dropdown, which already positions the menu
  * under its button, closes it on Esc or on a click outside, and handles
- * clicks on the button itself while the menu is open.
+ * clicks on the button itself while the menu is open. On a phone the menu
+ * may fit neither above nor below the button once results show, so it is
+ * kept on the screen (MENU_POPPER_CONFIG) and capped at the screen's height,
+ * scrolling inside (index.css).
  *
  * Its words come from the locale files under `filters.`.
  */
@@ -21,6 +24,14 @@ import { sectionName } from './labels.js';
 import {
   BIRTH_SLIDER, DEATH_SLIDER, NO_FILTERS, SECTIONS, describeFilters, describeYearRange,
 } from './searchFilters.js';
+
+// Popper, which places the menu, may move it along the button's side as well
+// as across it: where the menu fits neither below nor above the button, it is
+// moved up to stay on the screen, over the button if need be, rather than
+// running off the bottom. `tether: false` lets it leave the button's edge.
+const MENU_POPPER_CONFIG = {
+  modifiers: [{ name: 'preventOverflow', options: { altAxis: true, tether: false, padding: 8 } }],
+};
 
 /**
  * Turns a year into its position along a slider, as a percentage of its length.
@@ -230,7 +241,8 @@ function FiltersForm({ filters, onApply, onClose }) {
         </OverlayTrigger>
       </p>
 
-      <div className="d-flex justify-content-between align-items-center border-top pt-3">
+      {/* On a phone this row stays at the bottom of the menu as it scrolls (index.css) */}
+      <div className="filters-actions d-flex justify-content-between align-items-center border-top pt-3">
         <Button variant="link" className="p-0 filters-clear" onClick={() => setDraft({ ...NO_FILTERS })}>
           {t('filters.clearAll')}
         </Button>
@@ -278,7 +290,7 @@ function FiltersMenu({ filters, onApply }) {
           </span>
         )}
       </Dropdown.Toggle>
-      <Dropdown.Menu className="filters-menu">
+      <Dropdown.Menu className="filters-menu" popperConfig={MENU_POPPER_CONFIG}>
         {/* Mounted only while open, so each opening starts from the filters in use. */}
         {open && <FiltersForm filters={filters} onApply={handleApply} onClose={() => setOpen(false)} />}
       </Dropdown.Menu>
