@@ -170,6 +170,25 @@ def stone_photos(stone_dir: Path) -> list[Path]:
                   if path.is_file() and path.suffix.lower() in PHOTO_SUFFIXES)
 
 
+def main_photo_index(photos: list[Path]) -> int:
+    """Return the place of a stone's main photo among its photos.
+
+    The main photo is the stone's thumbnail. It is the first photo named
+    "front" (front, front2, …), or else the first photo, so that each stone
+    has exactly one.
+
+    Args:
+        photos: the stone's photos, as stone_photos returns them.
+
+    Returns:
+        The index of the main photo in `photos`.
+    """
+    for index, photo in enumerate(photos):
+        if "front" in photo.name.lower():
+            return index
+    return 0
+
+
 def photo_public_id(location: dict, photo_path: Path) -> str:
     """Return the Cloudinary name of a photo, made from where it was taken.
 
@@ -204,15 +223,15 @@ def process_graves(data_dir: Path) -> list[dict]:
         for row_dir in subfolders(section_dir):
             for stone_dir in subfolders(row_dir):
                 location = extract_location(section_dir.name, row_dir.name, stone_dir.name)
-                for sort_order, photo_path in enumerate(stone_photos(stone_dir)):
+                photos = stone_photos(stone_dir)
+                main_index = main_photo_index(photos)
+                for sort_order, photo_path in enumerate(photos):
                     public_id = photo_public_id(location, photo_path)
                     print(f"Uploading {photo_path.name} as {public_id}…")
                     response = upload_to_cloudinary(photo_path, public_id)
                     manifest_rows.append({
                         **location,
-                        # The first photo, and any named "front", are main photos
-                        "kind": ("main" if sort_order == 0 or "front" in photo_path.name.lower()
-                                 else "other"),
+                        "kind": "main" if sort_order == main_index else "other",
                         "public_id": response["public_id"],
                         "width": response["width"],
                         "height": response["height"],

@@ -49,6 +49,7 @@ import csv
 import json
 import re
 import uuid
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -293,7 +294,10 @@ def read_placements(path: Path, errors: list[str]) -> tuple[dict, dict[tuple, di
 
 
 def read_photos(path: Path, known: set[tuple], errors: list[str]) -> list[dict]:
-    """Read the photo manifest; every photo must belong to a stone the CSV holds."""
+    """Read the photo manifest; every photo must belong to a stone the CSV holds.
+
+    A stone may have at most one main photo (schema.sql › photo_one_main).
+    """
     rows = read_csv_rows(path, PHOTO_COLUMNS, errors)
     if not rows and not errors:
         errors.append(f"{path.name} lists no photos")
@@ -317,6 +321,9 @@ def read_photos(path: Path, known: set[tuple], errors: list[str]) -> list[dict]:
             seen.add(public_id)
             photos.append({"key": key, "kind": row["kind"], "public_id": public_id,
                            "width": sizes[0], "height": sizes[1], "sort_order": sort_order or 0})
+    mains = Counter(photo["key"] for photo in photos if photo["kind"] == "main")
+    errors.extend(f"{path.name}: stone {db.grave_ref(*key)} has {count} main photos, not one"
+                  for key, count in sorted(mains.items()) if count > 1)
     return photos
 
 
@@ -473,10 +480,17 @@ def write_placements(conn: psycopg.Connection, cemetery_id: uuid.UUID,
 
 def write_photos(conn: psycopg.Connection, grave_ids: dict[tuple, uuid.UUID],
                  photos: list[dict]) -> list[uuid.UUID]:
-    """Upsert every photo in the manifest; return their ids."""
+    """Upsert every photo in the manifest; return their ids.
+
+    Every stored photo of the manifest's graves is made "other" first, so
+    that a main photo moving to another of its grave's photos never meets
+    the old one in the index that allows one main photo per grave.
+    """
     values = [(stable_id("photo", photo["public_id"]), grave_ids[photo["key"]], photo["kind"],
                photo["public_id"], photo["width"], photo["height"], photo["sort_order"])
               for photo in photos]
+    conn.execute("UPDATE photo SET kind = 'other' WHERE kind = 'main' AND grave_id = ANY(%s)",
+                 (sorted({value[1] for value in values}),))
     with conn.cursor() as cursor:
         cursor.executemany(
             """INSERT INTO photo (id, grave_id, kind, cloudinary_public_id, width, height,

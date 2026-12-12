@@ -136,6 +136,8 @@ CREATE TABLE IF NOT EXISTS photo (
     sort_order           integer NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS photo_grave_id ON photo (grave_id);
+-- At most one main photo per grave: the one the map and the results list show.
+CREATE UNIQUE INDEX IF NOT EXISTS photo_one_main ON photo (grave_id) WHERE kind = 'main';
 
 -- Each spelling of a first name or surname, with its E1 vector for search.
 -- No foreign key: one spelling is shared by many people.
