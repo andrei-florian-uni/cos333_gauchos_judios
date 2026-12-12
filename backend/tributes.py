@@ -183,6 +183,21 @@ def refuse_if_blocked(conn: psycopg.Connection, user_id: str) -> None:
         raise MessagesBlocked(until)
 
 
+def pebble_limit(last: dict):
+    """Answer 409 for a pebble placed within 30 days of the user's last one there.
+
+    Args:
+        last: the pebble that counts towards the limit (tributes_db.last_counted_pebble).
+
+    Returns:
+        The answer, with `next_pebble_at`, when the user may place another.
+    """
+    return jsonify({"error": "You placed a pebble here in the last 30 days.",
+                    "code": "pebble_limit",
+                    "next_pebble_at": iso(last["created_at"]
+                                          + tributes_db.PEBBLE_INTERVAL)}), 409
+
+
 def message_verdict(text: tributes_db.PebbleText) -> bool:
     """Ask the AI Comment Checker whether a pebble's message may be published.
 
@@ -325,8 +340,10 @@ def get_tributes(person_id: UUID):
 def place_pebble(person_id: UUID):
     """POST /api/persons/<id>/pebbles: place a pebble on a person's record.
 
-    The message is checked first, with no lock held, and the 30-day rule
-    and the save then follow in one short transaction.
+    The 30-day rule is read first, so that a pebble which could not be
+    saved never waits for (or pays for) a message check. The message is then
+    checked with no lock held, and the 30-day rule, read again under the
+    user's lock, and the save follow in one short transaction.
 
     Returns:
         201 with the pebble (see pebble_json); 409 with `next_pebble_at` when
@@ -335,9 +352,12 @@ def place_pebble(person_id: UUID):
         messages are blocked; 503 when Claude gives no verdict.
     """
     text = read_pebble()
-    if text.message is not None:
-        with db.connect() as conn:
+    with db.connect() as conn:
+        if text.message is not None:
             refuse_if_blocked(conn, get_jwt_identity())
+        last = tributes_db.last_counted_pebble(conn, get_jwt_identity(), person_id)
+        if last is not None:
+            return pebble_limit(last)
     passes = message_verdict(text)
     with db.connect() as conn:
         user = tributes_db.lock_user(conn, get_jwt_identity())
@@ -345,12 +365,10 @@ def place_pebble(person_id: UUID):
             return account_gone()
         if tributes_db.get_person(conn, person_id) is None:
             return not_found()
+        # Read again under the lock: another request may have placed one meanwhile.
         last = tributes_db.last_counted_pebble(conn, user["id"], person_id)
         if last is not None:
-            return jsonify({"error": "You placed a pebble here in the last 30 days.",
-                            "code": "pebble_limit",
-                            "next_pebble_at": iso(last["created_at"]
-                                                  + tributes_db.PEBBLE_INTERVAL)}), 409
+            return pebble_limit(last)
         if not passes:
             tributes_db.add_pebble(conn, person_id, user["id"], text, status="rejected")
             return jsonify({"error": MESSAGE_REFUSED, "code": "message_refused"}), 422
