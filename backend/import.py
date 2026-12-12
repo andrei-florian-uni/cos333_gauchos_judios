@@ -29,13 +29,10 @@ any would change (`--allow-moved-tributes` overrides it, once you have checked
 that everyone kept their place), or if it would delete a person who carries
 any (`--allow-deletions` overrides it).
 
-Running it twice changes nothing. A database still holding the earlier schema
-needs `--rebuild` once, which drops the four old archive tables (`name_vectors`
-is kept); on a current database `--rebuild` does nothing.
+Running it twice changes nothing.
 
     python backend/import.py --dry-run             # try it, then roll everything back
-    python backend/import.py --rebuild             # first run on the earlier schema
-    python backend/import.py                       # every later run
+    python backend/import.py                       # load
 
 Input formats, for the files `media.py` and the placement tool will write:
     --photos      CSV with columns section, row, stone, kind (main or other),
@@ -95,14 +92,6 @@ PERSON_UPSERT = (f"INSERT INTO person ({', '.join(PERSON_COLUMNS)}) "
                  + ", ".join(f"{column} = EXCLUDED.{column}" for column in PERSON_COLUMNS[1:]))
 ROW_LABEL = re.compile(r"[0-9A-Z.]+")   # what a row label may hold once normalised
 WHOLE_NUMBER = re.compile(r"-?[0-9]+")
-
-# The earlier schema's four archive tables, and the type of its legibility
-# column, which the design no longer has. No CASCADE: if anything else
-# depends on these tables, the drop fails and nothing is lost.
-LEGACY_DROP = """
-    DROP TABLE IF EXISTS photo, person, grave, cemetery;
-    DROP TYPE IF EXISTS photo_kind, legibility_status;
-"""
 
 
 @dataclass
@@ -335,30 +324,13 @@ def stable_id(*parts) -> uuid.UUID:
     return uuid.uuid5(ID_NAMESPACE, "/".join(str(part) for part in parts))
 
 
-def prepare_tables(conn: psycopg.Connection, rebuild: bool) -> bool:
-    """Make sure the five tables exist in their current form.
+def prepare_tables(conn: psycopg.Connection) -> None:
+    """Make sure the five tables exist in their current form (schema.sql).
 
     Args:
         conn: an open connection, inside the load's transaction.
-        rebuild: drop the earlier schema's tables if the database holds them.
-
-    Returns:
-        True if the earlier schema's tables were dropped.
-
-    Raises:
-        SystemExit: the database holds the earlier schema and `rebuild` is off.
     """
-    old_schema = conn.execute(
-        "SELECT 1 FROM information_schema.tables WHERE table_name = 'grave' "
-        "AND NOT EXISTS (SELECT 1 FROM information_schema.columns "
-        "                WHERE table_name = 'grave' AND column_name = 'section')").fetchone()
-    if old_schema and not rebuild:
-        raise SystemExit("The database holds the earlier schema (grave has no section). "
-                         "Run again with --rebuild to replace the four archive tables.")
-    if old_schema:
-        conn.execute(LEGACY_DROP)
     conn.execute(SCHEMA.read_text(encoding="utf-8"))
-    return bool(old_schema)
 
 
 def write_cemetery(conn: psycopg.Connection, image: dict) -> uuid.UUID:
@@ -757,8 +729,6 @@ def main() -> None:
     parser.add_argument("--csv", type=Path, default=TRANSCRIPTION, help="the checked CSV")
     parser.add_argument("--photos", type=Path, help="the photo manifest from media.py")
     parser.add_argument("--placements", type=Path, help="placements.json")
-    parser.add_argument("--rebuild", action="store_true",
-                        help="replace the earlier schema's tables, if the database holds them")
     parser.add_argument("--allow-deletions", action="store_true",
                         help="delete rows even when a table would lose more than "
                              f"{MAX_DELETED_SHARE * 100:.0f}%% of them")
@@ -773,8 +743,7 @@ def main() -> None:
     print(f"Loading into {db.describe_database(url)}"
           + (" (dry run)" if args.dry_run else ""))
     with db.connect(url) as conn:
-        if prepare_tables(conn, args.rebuild):
-            print("  The earlier schema's tables were dropped (--rebuild).")
+        prepare_tables(conn)
         counts = load(conn, inputs, args.allow_deletions, args.allow_moved_tributes)
         if args.dry_run:
             conn.rollback()
