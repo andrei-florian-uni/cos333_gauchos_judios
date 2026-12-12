@@ -40,8 +40,8 @@ search_algorithm/experiments/outputs/*.npz
 # E1's weights committed in backend/data/); anything left in
 # search_algorithm/final_algorithm/ is local only.
 
-# Hero videos stay local until they move to Cloudinary
-*.mp4
-
 # Conda environments, wherever they are created
 .conda
+
+# Claude Code's local settings and worktrees
+.claude/
