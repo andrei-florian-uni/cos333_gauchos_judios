@@ -15,8 +15,8 @@
  * Every page is in English and Spanish. Every link and address change inside
  * the site keeps the language (pageLink, landingLink, withLanguage), and so
  * do links to a record (recordLinks.js) and signing in and out (auth.js).
- * Hebrew is still to come. Adding it means one more entry in LANGUAGES, a
- * he.json file in locales/, and Bootstrap's right-to-left stylesheet.
+ * Hebrew is not an interface language (the team's decision of 11 December
+ * 2026): Hebrew names and dates are part of the archive and show in both.
  */
 
 /** The query parameter that holds the language. */
