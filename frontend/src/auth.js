@@ -116,14 +116,24 @@ export function signOut() {
 /**
  * Asks the API whether sign-in is set up.
  *
- * @returns {Promise<boolean>} False also when the API cannot be reached.
+ * Only a clear answer that it is off hides the Sign in button. Any other
+ * outcome counts as on: some ad blockers block the request to /health, and
+ * the API can fail it while it wakes up, and in both cases sign-in itself
+ * still works, so hiding the button would lock the visitor out for nothing.
+ *
+ * @returns {Promise<boolean>} False only when the API answers that sign-in
+ *   is off.
  */
 export async function isSignInAvailable() {
   try {
     const response = await fetch(`${API_URL}/health`);
-    return response.ok && (await response.json()).sign_in === true;
+    if (!response.ok) {
+      return true;
+    }
+    const health = await response.json();
+    return health.sign_in !== false;
   } catch {
-    return false;
+    return true;
   }
 }
 
