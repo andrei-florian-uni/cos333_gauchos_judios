@@ -186,7 +186,11 @@ def login():
 
     `originalurl` is the path to return to. It is kept in the session cookie
     with a random state, which Google passes back to the callback, so that the
-    callback accepts only a sign-in that this browser started.
+    callback accepts only a sign-in that this browser started. Google is
+    asked to show its account chooser every time (`prompt=select_account`),
+    so a visitor whose browser is signed in to Google can still pick another
+    account, and someone who has just signed out is not signed straight back
+    in with the same one.
     """
     try:
         provider = google_json("GET", GOOGLE_DISCOVERY_URL)
@@ -200,7 +204,8 @@ def login():
     client = oauthlib.oauth2.WebApplicationClient(current_app.config["GOOGLE_CLIENT_ID"])
     return redirect(client.prepare_request_uri(
         endpoint, redirect_uri=request.base_url + "/callback",
-        scope=["openid", "email", "profile"], state=session["state"]))
+        scope=["openid", "email", "profile"], state=session["state"],
+        prompt="select_account"))
 
 
 @blueprint.get("/login/callback")
